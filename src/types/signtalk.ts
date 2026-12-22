@@ -160,4 +160,6 @@ export interface MediaPipeDetectionResult {
   confidence: number;
   topCandidates: Array<{ sign: BdslSign; score: number }>;
   faceDetected: boolean;
+  mouthDetected?: boolean;
+  framingTip?: string | null;
 }

@@ -148,7 +148,7 @@ export function SupportAndInclusionSection({
 
               <div className="p-4 rounded-xl bg-white/75 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 flex items-center gap-4">
                 <img
-                  src="/src/assets/images/civic_inclusion_community_1794946111524.jpg"
+                  src="/images/civic_inclusion_community_1794946111524.jpg"
                   alt="Women and community empowerment workshop"
                   referrerPolicy="no-referrer"
                   className="w-28 h-20 rounded-xl object-cover shrink-0"

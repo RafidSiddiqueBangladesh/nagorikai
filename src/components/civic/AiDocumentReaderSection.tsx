@@ -22,11 +22,12 @@ export function AiDocumentReaderSection() {
   } = useCivic();
 
   const isBn = language === 'bn';
-  const [docText, setDocText] = useState(SAMPLE_CIVIC_DOCUMENTS[0].text);
+  const [docText, setDocText] = useState('');
   const [uploadedName, setUploadedName] = useState<string>('');
   const [fileBase64, setFileBase64] = useState<string | null>(null);
   const [mimeType, setMimeType] = useState<string>('image/png');
   const [loading, setLoading] = useState(false);
+  const [readingFile, setReadingFile] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<DocumentReaderResult | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -35,13 +36,51 @@ export function AiDocumentReaderSection() {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setErrorMsg(null);
+    setResult(null);
+    setSavedNotice(null);
+    if (file.size > 8 * 1024 * 1024) {
+      setErrorMsg(
+        isBn
+          ? 'ফাইলের আকার ৮ মেগাবাইটের কম হতে হবে।'
+          : 'File size must be under 8 MB for reliable AI analysis.',
+      );
+      return;
+    }
     setUploadedName(file.name);
-    setMimeType(file.type || 'image/png');
+    if (file.type.startsWith('text/') || /\.(txt|md|csv)$/i.test(file.name)) {
+      setReadingFile(true);
+      const textReader = new FileReader();
+      textReader.onload = () => {
+        if (typeof textReader.result === 'string') {
+          setFileBase64(null);
+          setDocText(textReader.result);
+        }
+        setReadingFile(false);
+      };
+      textReader.onerror = () => {
+        setReadingFile(false);
+        setErrorMsg(isBn ? 'ফাইল পড়তে সমস্যা হয়েছে।' : 'Failed to read text file.');
+      };
+      textReader.readAsText(file);
+      return;
+    }
+
+    const inferredMime =
+      file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : 'image/png');
+    setMimeType(inferredMime);
+    setDocText('');
+    setReadingFile(true);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setFileBase64(reader.result);
       }
+      setReadingFile(false);
+    };
+    reader.onerror = () => {
+      setReadingFile(false);
+      setErrorMsg(isBn ? 'ফাইল পড়তে সমস্যা হয়েছে।' : 'Failed to read uploaded file.');
     };
     reader.readAsDataURL(file);
   };
@@ -50,6 +89,13 @@ export function AiDocumentReaderSection() {
     e.preventDefault();
     setErrorMsg(null);
     setSavedNotice(null);
+    setResult(null);
+    if (readingFile) {
+      setErrorMsg(
+        isBn ? 'ফাইল লোড হচ্ছে, অনুগ্রহ করে এক মুহূর্ত অপেক্ষা করুন।' : 'Reading file, please wait a moment.',
+      );
+      return;
+    }
     if (!docText.trim() && !fileBase64) {
       setErrorMsg(
         isBn
@@ -91,13 +137,13 @@ export function AiDocumentReaderSection() {
 
   const handleSaveToDashboard = () => {
     if (!result) return;
-    const checklistStrings = result.checklistItems.map((it) =>
+    const checklistStrings = (result.checklistItems || []).map((it) =>
       isBn ? `${it.labelBn} (${it.labelEn})` : `${it.labelEn} — ${it.labelBn}`,
     );
     applyChecklistItems(`doc_${Date.now()}`, result.documentType || 'Government Notice Checklist', checklistStrings);
     saveDocumentNote(
       result.documentType || 'AI Explained Notice',
-      `${result.simpleExplanationBn}\n\n${result.simpleExplanationEn}\n\nActions:\n${result.requiredActions
+      `${result.simpleExplanationBn || ''}\n\n${result.simpleExplanationEn || ''}\n\nActions:\n${(result.requiredActions || [])
         .map((a, i) => `${i + 1}. ${a}`)
         .join('\n')}`,
     );
@@ -168,11 +214,26 @@ export function AiDocumentReaderSection() {
               </div>
               <input
                 type="file"
-                accept="image/*,application/pdf"
+                accept="image/*,application/pdf,.txt,.md"
                 onChange={handleFileUpload}
                 className="hidden"
               />
             </label>
+            {uploadedName && (
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
+                <span className="truncate font-medium">{uploadedName}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadedName('');
+                    setFileBase64(null);
+                  }}
+                  className="text-[11px] font-bold text-rose-600 dark:text-rose-300 hover:underline shrink-0 ml-2"
+                >
+                  {isBn ? 'মুছুন' : 'Remove'}
+                </button>
+              </div>
+            )}
 
             <div>
               <label className="font-semibold block mb-1 text-slate-700 dark:text-slate-200">
@@ -304,7 +365,7 @@ export function AiDocumentReaderSection() {
                   </div>
 
                   <div className="space-y-1.5">
-                    {result.checklistItems.map((item, idx) => (
+                    {(result.checklistItems || []).map((item, idx) => (
                       <label
                         key={idx}
                         className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer"

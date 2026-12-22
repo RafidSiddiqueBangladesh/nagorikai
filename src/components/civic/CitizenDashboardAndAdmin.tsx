@@ -58,6 +58,7 @@ export function CitizenDashboardView() {
   } = useCivic();
 
   const isBn = language === 'bn';
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const savedServices = GOVERNMENT_SERVICES.filter((s) => savedServiceIds.includes(s.id));
   const myEvents = events.filter((e) => registeredEventIds.includes(e.id));
 
@@ -65,11 +66,12 @@ export function CitizenDashboardView() {
     <section className="space-y-5">
       <div className="glass-panel rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          {user.avatarUrl ? (
+          {user.avatarUrl && !avatarFailed ? (
             <img
               src={user.avatarUrl}
               alt={user.name}
               referrerPolicy="no-referrer"
+              onError={() => setAvatarFailed(true)}
               className="w-12 h-12 rounded-2xl object-cover border border-emerald-400/40"
             />
           ) : (

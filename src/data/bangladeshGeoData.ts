@@ -1,4 +1,4 @@
-import type { BangladeshDistrict } from '../types/civicsphere';
+import type { BangladeshDistrict } from '../types/civicsphere.ts';
 
 export interface BangladeshDivision {
   id: string;

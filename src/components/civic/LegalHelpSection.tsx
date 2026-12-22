@@ -106,7 +106,7 @@ export function LegalHelpSection({ compact = false }: { compact?: boolean }) {
                 <Scale className="w-4 h-4 text-emerald-600 dark:text-emerald-300" /> Private Legal Preparation Assistant
               </h3>
               <img
-                src="/src/assets/images/civic_legal_aid_1794946113104.jpg"
+                src="/images/civic_legal_aid_1794946113104.jpg"
                 alt="Citizen Legal Help Center"
                 referrerPolicy="no-referrer"
                 className="w-16 h-11 rounded-lg object-cover border border-slate-200 dark:border-slate-700"

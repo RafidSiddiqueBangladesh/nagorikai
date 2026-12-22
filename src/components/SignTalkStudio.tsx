@@ -687,8 +687,8 @@ export function SignTalkStudio({ initialMode = 'general' }: { initialMode?: Call
               <div
                 className={
                   stageLayout === 'both'
-                    ? 'flex-1 min-h-[440px] grid grid-cols-1 xl:grid-cols-12 gap-3'
-                    : 'flex-1 min-h-[500px] flex flex-col gap-2.5'
+                    ? 'flex-1 min-h-[540px] grid grid-cols-1 xl:grid-cols-12 gap-3'
+                    : 'flex-1 min-h-[580px] flex flex-col gap-2.5'
                 }
               >
                 {stageLayout === 'camera-only' && (
@@ -722,8 +722,8 @@ export function SignTalkStudio({ initialMode = 'general' }: { initialMode?: Call
                 {stageLayout !== 'camera-only' && (
                   <section
                     className={`${
-                      stageLayout === 'model-only' ? 'flex-1' : 'xl:col-span-7'
-                    } flex flex-col bg-[#0b1222] rounded-xl overflow-hidden border border-slate-800 relative min-h-[380px]`}
+                      stageLayout === 'model-only' ? 'flex-1' : 'xl:col-span-6'
+                    } flex flex-col bg-[#0b1222] rounded-xl overflow-hidden border border-slate-800 relative min-h-[420px]`}
                   >
                     <div className="absolute top-3 left-3 right-3 z-10 pointer-events-none flex items-start justify-between gap-3">
                       <div className="bg-slate-950/92 border border-slate-700/80 rounded-lg px-3.5 py-2.5 max-w-md pointer-events-auto">
@@ -901,8 +901,8 @@ export function SignTalkStudio({ initialMode = 'general' }: { initialMode?: Call
                     stageLayout === 'model-only'
                       ? 'shrink-0'
                       : stageLayout === 'camera-only'
-                        ? 'flex-1 min-h-0 flex flex-col'
-                        : 'xl:col-span-5 min-h-[340px] flex flex-col'
+                        ? 'flex-1 min-h-[580px] flex flex-col'
+                        : 'xl:col-span-6 min-h-[500px] flex flex-col'
                   }
                 >
                   <LiveDetectorPanel
@@ -922,6 +922,9 @@ export function SignTalkStudio({ initialMode = 'general' }: { initialMode?: Call
                     isExpanded={stageLayout === 'camera-only'}
                     onToggleMinimize={() =>
                       setStageLayout((prev) => (prev === 'model-only' ? 'both' : 'model-only'))
+                    }
+                    onToggleExpandCamera={() =>
+                      setStageLayout((prev) => (prev === 'camera-only' ? 'both' : 'camera-only'))
                     }
                     latestWatchMessage={messages[0] || null}
                     liveSpokenInterim={liveSpokenInterim}

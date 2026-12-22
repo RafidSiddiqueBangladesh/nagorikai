@@ -1,9 +1,9 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import express from 'express';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import {
   INITIAL_EVENTS,
   INITIAL_INITIATIVES,
@@ -14,8 +14,8 @@ import {
   INITIAL_MAP_REPORTS,
   INITIAL_BUDGET_PROPOSALS,
   HUMAN_HELP_NETWORK,
-} from './src/data/civicDataset';
-import { BANGLADESH_DISTRICTS } from './src/data/bangladeshGeoData';
+} from './src/data/civicDataset.ts';
+import { BANGLADESH_DISTRICTS } from './src/data/bangladeshGeoData.ts';
 import type {
   BudgetProposal,
   BudgetSector,
@@ -24,13 +24,17 @@ import type {
   MapProblemReport,
   NearbyEmergencyPlace,
   ProjectVerificationNote,
-} from './src/types/civicsphere';
+} from './src/types/civicsphere.ts';
 
 dotenv.config();
 
-const PORT = 3000;
-const CACHE_DIR = path.resolve(process.cwd(), '.cache', 'mediapipe');
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const PORT = Number(process.env.PORT) || 3000;
+const DIST_DIR = path.resolve(process.cwd(), 'dist');
+const IS_PRODUCTION =
+  process.env.NODE_ENV === 'production' ||
+  (process.env.npm_lifecycle_event === 'start' && fs.existsSync(path.join(DIST_DIR, 'index.html')));
+const CACHE_DIR = path.resolve(IS_PRODUCTION ? os.tmpdir() : process.cwd(), '.cache', 'mediapipe');
+const DATA_DIR = path.resolve(IS_PRODUCTION ? os.tmpdir() : process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'civicsphere-db.json');
 
 const MEDIAPIPE_MODEL_URLS: Record<string, string> = {
@@ -53,6 +57,66 @@ function getGeminiClient(apiVersion?: string): GoogleGenAI | null {
         'User-Agent': 'aistudio-build',
       },
     },
+  });
+}
+
+function parseGeminiJson<T>(rawText?: string): T {
+  const cleaned = (rawText ?? '{}')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned || '{}') as T;
+}
+
+async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const status = (err as { status?: number })?.status;
+      const isTransient = status === 503 || status === 500 || msg.includes('ECONNRESET') || msg.includes('fetch failed');
+      if (!isTransient || attempt === maxRetries) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
+function sendGeminiError(res: express.Response, error: unknown, contextLabel: string) {
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const statusCode = (error as { status?: number })?.status;
+
+  if (statusCode === 429 || rawMessage.includes('RESOURCE_EXHAUSTED') || rawMessage.includes('quota')) {
+    res.status(429).json({
+      error: `${contextLabel}: Gemini API quota exceeded (RESOURCE_EXHAUSTED). Please check your quota or select a billing-enabled API key in Settings > Secrets.`,
+    });
+    return;
+  }
+  if (
+    statusCode === 403 ||
+    statusCode === 400 ||
+    rawMessage.includes('PERMISSION_DENIED') ||
+    rawMessage.includes('API_KEY_INVALID')
+  ) {
+    res.status(statusCode || 400).json({
+      error: `${contextLabel}: Gemini API rejected the request or key (${rawMessage.slice(0, 160)}). Please verify GEMINI_API_KEY in Settings > Secrets.`,
+    });
+    return;
+  }
+  if (statusCode === 404 || rawMessage.includes('NOT_FOUND')) {
+    res.status(404).json({
+      error: `${contextLabel}: Requested Gemini model was not found (${rawMessage.slice(0, 140)}).`,
+    });
+    return;
+  }
+  res.status(500).json({
+    error: `${contextLabel} failed: ${rawMessage.slice(0, 180) || 'Unexpected AI service error.'}`,
   });
 }
 
@@ -108,7 +172,11 @@ interface CivicDatabase {
 }
 
 function loadDatabase(): CivicDatabase {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  } catch {
+    // Fallback safely if directory cannot be created
+  }
   if (fs.existsSync(DB_FILE)) {
     try {
       const raw = fs.readFileSync(DB_FILE, 'utf-8');
@@ -218,13 +286,21 @@ function loadDatabase(): CivicDatabase {
       },
     ],
   };
-  fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2));
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2));
+  } catch (err) {
+    console.warn('Could not persist initial DB file, continuing in-memory:', err);
+  }
   return initial;
 }
 
 function saveDatabase(db: CivicDatabase) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+  } catch (err) {
+    console.warn('Could not persist DB update to disk:', err);
+  }
 }
 
 async function startServer() {
@@ -287,6 +363,10 @@ async function startServer() {
   // =========================================================================
   // CIVICSPHERE AI PERSISTENT DATA & WORKFLOW ROUTES
   // =========================================================================
+
+  app.get('/api/health', (_req, res) => {
+    res.status(200).json({ status: 'ok', service: 'civicsphere-ai', mode: IS_PRODUCTION ? 'production' : 'development' });
+  });
 
   app.get('/api/civic/public-config', (_req, res) => {
     const rawMapsKey = process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || '';
@@ -900,51 +980,64 @@ async function startServer() {
       }
 
       parts.push({
-        text: `Analyze this Bangladesh government notice, NID circular, legal document, or application form.
-Explain it in very simple, everyday Bangla (simpleExplanationBn) and clear English (simpleExplanationEn), identify concrete required actions, deadlines/fees mentioned (never invent fees not stated in the doc or verified law), any caution against brokers/scams, and build a clear step-by-step checklist with both English and Bangla labels.
+        text: `Analyze ONLY the provided Bangladesh document/notice below (read every word directly from the attached image/PDF or pasted text; never use unrelated sample assumptions).
+Explain what this exact document says in simple, everyday Bangla (simpleExplanationBn) and clear English (simpleExplanationEn), identify concrete required actions, exact deadlines/fees stated in this document (if none are stated, write "Not specified in this document"), any caution against brokers/scams, and build a clear step-by-step checklist with both English and Bangla labels.
 Preferred focus language: ${language === 'bn' ? 'Bangla primary' : 'Bilingual Bangla + English'}.
 
-Document text (if provided):
-${documentText?.trim() || 'Extract and read all visible text from the attached image or PDF document.'}`,
+${documentText?.trim() ? `Document text:\n${documentText.trim()}` : 'Extract and read all visible text directly from the attached image or PDF document.'}`,
       });
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: { parts },
-        config: {
-          systemInstruction:
-            'You are the Nagarik AI / CivicSphere AI Document Reader for citizens of Bangladesh. Translate dense bureaucratic Bangla or English documents into warm, crystal-clear everyday Bangla and English with actionable steps and a checklist. Never invent fees or deadlines that are absent from the document.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              documentType: { type: Type.STRING },
-              issuingAuthority: { type: Type.STRING },
-              simpleExplanationBn: { type: Type.STRING },
-              simpleExplanationEn: { type: Type.STRING },
-              requiredActions: { type: Type.ARRAY, items: { type: Type.STRING } },
-              checklistItems: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    labelEn: { type: Type.STRING },
-                    labelBn: { type: Type.STRING },
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: { parts },
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction:
+              'You are the Nagarik AI / CivicSphere AI Document Reader for citizens of Bangladesh. Read the user-submitted image, PDF, or text faithfully and explain what that exact document says in clear everyday Bangla and English with actionable steps and a checklist. Never substitute sample text or invent fees/deadlines absent from the document.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                documentType: { type: Type.STRING },
+                issuingAuthority: { type: Type.STRING },
+                simpleExplanationBn: { type: Type.STRING },
+                simpleExplanationEn: { type: Type.STRING },
+                requiredActions: { type: Type.ARRAY, items: { type: Type.STRING } },
+                checklistItems: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      labelEn: { type: Type.STRING },
+                      labelBn: { type: Type.STRING },
+                    },
+                    required: ['labelEn', 'labelBn'],
                   },
                 },
+                deadlinesAndFees: { type: Type.STRING },
+                cautionaryNote: { type: Type.STRING },
               },
-              deadlinesAndFees: { type: Type.STRING },
-              cautionaryNote: { type: Type.STRING },
+              required: [
+                'documentType',
+                'issuingAuthority',
+                'simpleExplanationBn',
+                'simpleExplanationEn',
+                'requiredActions',
+                'checklistItems',
+                'deadlinesAndFees',
+                'cautionaryNote',
+              ],
             },
           },
-        },
-      });
+        }),
+      );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseGeminiJson<Record<string, unknown>>(response.text);
       res.json({ result: parsed });
     } catch (error) {
       console.error('AI document-reader error:', error);
-      res.status(500).json({ error: 'Unable to analyze this document right now. Please try again.' });
+      sendGeminiError(res, error, 'AI Document Reader');
     }
   });
 
@@ -1108,44 +1201,63 @@ ${documentText?.trim() || 'Extract and read all visible text from the attached i
         .map((h) => `${h.role}: ${h.text}`)
         .join('\n');
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Previous context:\n${historyText}\n\nCitizen Question (${language === 'bn' ? 'Respond in clear, simple Bangla' : 'Respond in clear English, with helpful Bangla terms where relevant'}): ${question.trim()}`,
-        config: {
-          systemInstruction: `You are Sphere AI, the verified civic guidance assistant for CivicSphere AI in Bangladesh.
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `${historyText ? `Previous conversation:\n${historyText}\n\n` : ''}Citizen Question (${language === 'bn' ? 'MUST respond in clear, simple Bangla across all explanation, steps, eligibility, document, office, and guidance fields' : 'Respond in clear English, with helpful Bangla terms where relevant'}): ${question.trim()}`,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction: `You are Sphere AI, the verified civic guidance assistant for CivicSphere AI in Bangladesh.
 CRITICAL ACCURACY RULES:
-1. NEVER invent official portal URLs, statutory fees, legal sections, or government office addresses.
-2. Only cite official portals and helplines that are verified in Bangladesh (such as services.nidw.gov.bd, bdris.gov.bd, gd.police.gov.bd, nlaso.gov.bd, mis.bhata.gov.bd, dis.gov.bd, secure.incometax.gov.bd, bidaquickserv.org, dae.gov.bd, dghs.gov.bd, and helplines 999, 333, 105, 106, 109, 1098, 16263, 16430, 16123).
-3. If an exact fee or online URL is not verified or varies by municipality, explicitly write "Verify current statutory schedule at the local office or official portal" rather than guessing a taka figure.
-4. Clearly set isOfficialInfo=true when grounded in verified official Bangladesh procedures, and explain clearly in confidenceNote what is official procedure vs general civic guidance.
+1. Answer ONLY the user's specific question directly and accurately—never return generic placeholder, sample, or unrelated template answers.
+2. Only use the Verified Service Reference below if it directly matches the topic asked by the user; for other Bangladesh services (e.g., e-Passport, BRTA, land e-Porcha, police clearance, VAT/TIN, utility complaints), answer accurately about that specific service.
+3. NEVER invent official portal URLs, statutory fees, legal sections, or government office addresses.
+4. Only cite official portals and helplines that are verified in Bangladesh (such as services.nidw.gov.bd, bdris.gov.bd, epassport.gov.bd, bsp.brta.gov.bd, gd.police.gov.bd, pcc.police.gov.bd, land.gov.bd, nlaso.gov.bd, mis.bhata.gov.bd, dis.gov.bd, secure.incometax.gov.bd, bidaquickserv.org, dae.gov.bd, dghs.gov.bd, and helplines 999, 333, 105, 106, 109, 1098, 16263, 16430, 16123).
+5. If an exact fee or online URL is not verified or varies by municipality, explicitly write "Verify current statutory schedule at the local office or official portal" rather than guessing a taka figure.
+6. Set isOfficialInfo=true when grounded in verified official Bangladesh procedures, and explain clearly in confidenceNote what is official procedure vs general civic guidance.
 
 Verified Service Reference:\n${verifiedCatalog}`,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              isOfficialInfo: { type: Type.BOOLEAN },
-              confidenceNote: { type: Type.STRING },
-              shortExplanation: { type: Type.STRING },
-              eligibility: { type: Type.ARRAY, items: { type: Type.STRING } },
-              requiredDocuments: { type: Type.ARRAY, items: { type: Type.STRING } },
-              steps: { type: Type.ARRAY, items: { type: Type.STRING } },
-              estimatedFees: { type: Type.STRING },
-              relevantOffice: { type: Type.STRING },
-              officialLink: { type: Type.STRING },
-              offlineMethod: { type: Type.STRING },
-              helpline: { type: Type.STRING },
-              ifRejected: { type: Type.STRING },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                isOfficialInfo: { type: Type.BOOLEAN },
+                confidenceNote: { type: Type.STRING },
+                shortExplanation: { type: Type.STRING },
+                eligibility: { type: Type.ARRAY, items: { type: Type.STRING } },
+                requiredDocuments: { type: Type.ARRAY, items: { type: Type.STRING } },
+                steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                estimatedFees: { type: Type.STRING },
+                relevantOffice: { type: Type.STRING },
+                officialLink: { type: Type.STRING },
+                offlineMethod: { type: Type.STRING },
+                helpline: { type: Type.STRING },
+                ifRejected: { type: Type.STRING },
+              },
+              required: [
+                'isOfficialInfo',
+                'confidenceNote',
+                'shortExplanation',
+                'eligibility',
+                'requiredDocuments',
+                'steps',
+                'estimatedFees',
+                'relevantOffice',
+                'officialLink',
+                'offlineMethod',
+                'helpline',
+                'ifRejected',
+              ],
             },
           },
-        },
-      });
+        }),
+      );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseGeminiJson<Record<string, unknown>>(response.text);
       res.json({ answer: parsed });
     } catch (error) {
       console.error('Sphere AI error:', error);
-      res.status(500).json({ error: 'Sphere AI could not process this request right now. Please try again.' });
+      sendGeminiError(res, error, 'Sphere AI');
     }
   });
 
@@ -1186,15 +1298,18 @@ Verified Service Reference:\n${verifiedCatalog}`,
         text: `Analyze this civic claim/article/post from Bangladesh carefully using grounded web verification. Identify the core factual claims, list supporting evidence, list conflicting or missing context, state explicit limitations, and assess confidence honestly. Never invent fact-check outcomes or fabricate sources.\n\nClaim/URL/Text:\n${claimText?.trim() || 'Extract and evaluate the claim shown in the attached screenshot.'}`,
       });
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: { parts },
-        config: {
-          tools: [{ googleSearch: {} }],
-          systemInstruction:
-            'You are a careful, impartial civic fact-checking analyst for Bangladesh. Format your response clearly with headings: 1. Core Claim Identified, 2. Evidence Assessment, 3. Supporting & Conflicting Context, 4. Confidence & Limitations. Never invent citations.',
-        },
-      });
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: { parts },
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            tools: [{ googleSearch: {} }],
+            systemInstruction:
+              'You are a careful, impartial civic fact-checking analyst for Bangladesh. Format your response clearly with headings: 1. Core Claim Identified, 2. Evidence Assessment, 3. Supporting & Conflicting Context, 4. Confidence & Limitations. Never invent citations.',
+          },
+        }),
+      );
 
       const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
       const sources = chunks
@@ -1209,7 +1324,7 @@ Verified Service Reference:\n${verifiedCatalog}`,
       });
     } catch (error) {
       console.error('Fact-check AI error:', error);
-      res.status(500).json({ error: 'Fact-checking service failed to verify this claim.' });
+      sendGeminiError(res, error, 'Fact-Check AI');
     }
   });
 
@@ -1237,32 +1352,43 @@ Verified Service Reference:\n${verifiedCatalog}`,
         return;
       }
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Mode: ${helpType || 'rights-guidance'}\nPreferred Language: ${language === 'bn' ? 'Bangla (with clear legal structure)' : 'English (with key Bangla terms)'}\n\nCitizen Situation:\n${situation.trim()}`,
-        config: {
-          systemInstruction:
-            'You provide structured, confidential civic legal information for Bangladesh (General Diary / GD drafts, citizen rights explanations, NLASO free legal aid 16430, domestic violence helpline 109, emergency 999, cybercrime guidance). Always clearly state that this is general legal information and document preparation guidance, not formal professional legal advice from an enrolled advocate. Never invent statute numbers.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              disclaimer: { type: Type.STRING },
-              summaryGuidance: { type: Type.STRING },
-              nextSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
-              documentChecklist: { type: Type.ARRAY, items: { type: Type.STRING } },
-              draftTemplate: { type: Type.STRING },
-              supportContacts: { type: Type.ARRAY, items: { type: Type.STRING } },
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `Mode: ${helpType || 'rights-guidance'}\nPreferred Language: ${language === 'bn' ? 'Bangla (with clear legal structure)' : 'English (with key Bangla terms)'}\n\nCitizen Situation:\n${situation.trim()}`,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction:
+              'You provide structured, confidential civic legal information for Bangladesh (General Diary / GD drafts, citizen rights explanations, NLASO free legal aid 16430, domestic violence helpline 109, emergency 999, cybercrime guidance). Always clearly state that this is general legal information and document preparation guidance, not formal professional legal advice from an enrolled advocate. Never invent statute numbers.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                disclaimer: { type: Type.STRING },
+                summaryGuidance: { type: Type.STRING },
+                nextSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                documentChecklist: { type: Type.ARRAY, items: { type: Type.STRING } },
+                draftTemplate: { type: Type.STRING },
+                supportContacts: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: [
+                'disclaimer',
+                'summaryGuidance',
+                'nextSteps',
+                'documentChecklist',
+                'draftTemplate',
+                'supportContacts',
+              ],
             },
           },
-        },
-      });
+        }),
+      );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseGeminiJson<Record<string, unknown>>(response.text);
       res.json({ result: parsed });
     } catch (error) {
       console.error('Legal AI error:', error);
-      res.status(500).json({ error: 'Unable to generate legal guidance right now.' });
+      sendGeminiError(res, error, 'Legal Guidance AI');
     }
   });
 
@@ -1295,6 +1421,7 @@ Verified Service Reference:\n${verifiedCatalog}`,
         model: 'gemini-4-hydrogen',
         contents: `Translate the following spoken message into a natural Bangla Sign Language (BdSL) sequence using the reference PDF signs whenever possible.\n\nSpoken message: "${text.trim()}"\n\nAvailable PDF Signs:\n${lexiconSummary}`,
         config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction:
             'You are an expert Bangla Sign Language (BdSL / বাংলা ইশারা ভাষা) interpreter trained on the BBDN Inclusive TVET Disability Inclusion Manual. Given any Bangla or English sentence, break it down into an ordered list of BdSL sign steps. Map concepts to the exact signId from Available PDF Signs whenever a semantic match exists.',
           responseMimeType: 'application/json',
@@ -1320,7 +1447,7 @@ Verified Service Reference:\n${verifiedCatalog}`,
         },
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseGeminiJson<Record<string, unknown>>(response.text);
       res.json({ usedGemini: true, ...parsed });
     } catch (error) {
       console.error('translate-to-sign error:', error);
@@ -1350,6 +1477,7 @@ Verified Service Reference:\n${verifiedCatalog}`,
         model: 'gemini-4-hydrogen',
         contents: `Convert these sequential Bangla Sign Language (BdSL) gloss tokens into a natural, grammatically smooth Bangla sentence and an English translation.\nTokens: ${JSON.stringify(tokens)}`,
         config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction:
             'You convert Bangla Sign Language gloss sequences into natural, polite, grammatically accurate Bangla sentences and concise English equivalents.',
           responseMimeType: 'application/json',
@@ -1363,7 +1491,7 @@ Verified Service Reference:\n${verifiedCatalog}`,
         },
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseGeminiJson<{ banglaText?: string; englishText?: string }>(response.text);
       res.json({
         banglaText: parsed.banglaText || tokens.join(' '),
         englishText: parsed.englishText || tokens.join(' '),
@@ -1420,6 +1548,7 @@ Verified Service Reference:\n${verifiedCatalog}`,
           ],
         },
         config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -1434,7 +1563,7 @@ Verified Service Reference:\n${verifiedCatalog}`,
         },
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseGeminiJson<Record<string, unknown>>(response.text);
       res.json(parsed);
     } catch (error) {
       console.error('interpret-sign-image error:', error);
@@ -1538,22 +1667,22 @@ Verified Service Reference:\n${verifiedCatalog}`,
   });
 
   // Dev Vite middleware or production static files
-  if (process.env.NODE_ENV !== 'production') {
+  if (!IS_PRODUCTION) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(express.static(DIST_DIR));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.sendFile(path.join(DIST_DIR, 'index.html'));
     });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`CivicSphere AI & SignTalk server listening on http://localhost:${PORT}`);
+    console.log(`CivicSphere AI & SignTalk server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

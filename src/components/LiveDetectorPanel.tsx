@@ -40,6 +40,7 @@ interface LiveDetectorPanelProps {
   isMinimized?: boolean;
   isExpanded?: boolean;
   onToggleMinimize?: () => void;
+  onToggleExpandCamera?: () => void;
   latestWatchMessage?: {
     role: 'speaker' | 'signer';
     callerLabel?: string;
@@ -60,6 +61,7 @@ export function LiveDetectorPanel({
   isMinimized = false,
   isExpanded = false,
   onToggleMinimize,
+  onToggleExpandCamera,
   latestWatchMessage,
   liveSpokenInterim = '',
 }: LiveDetectorPanelProps) {
@@ -74,6 +76,8 @@ export function LiveDetectorPanel({
   const [loadingModel, setLoadingModel] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [mirrored, setMirrored] = useState(true);
+  const [frameMode, setFrameMode] = useState<'tall' | 'wide'>('tall');
+  const [controlsCollapsed, setControlsCollapsed] = useState(false);
   const [scope, setScope] = useState<'all' | 'vocab' | 'numbers' | 'alphabets' | 'shapes'>('all');
   const [autoCommit, setAutoCommit] = useState(true);
   const [autoSendOnPause, setAutoSendOnPause] = useState(true);
@@ -85,6 +89,8 @@ export function LiveDetectorPanel({
     confidence: 0,
     topCandidates: [],
     faceDetected: false,
+    mouthDetected: false,
+    framingTip: null,
   });
 
   const [signBuffer, setSignBuffer] = useState<BdslSign[]>([]);
@@ -174,17 +180,27 @@ export function LiveDetectorPanel({
     }
   }, [detection.confidence, onEmitBanglaSentence]);
 
-  const startCamera = useCallback(async () => {
+  const startCamera = useCallback(async (requestedMode?: 'tall' | 'wide') => {
     setCameraError(null);
     setLoadingModel(true);
+    const activeMode = requestedMode ?? frameMode;
     try {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
       if (!engineRef.current) {
         engineRef.current = new MediaPipeSignEngine();
       }
       await engineRef.current.init();
 
+      const videoConstraints: MediaTrackConstraints =
+        activeMode === 'tall'
+          ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 }, aspectRatio: { ideal: 4 / 3 } }
+          : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 } };
+
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: videoConstraints,
         audio: false,
       });
       streamRef.current = stream;
@@ -206,7 +222,7 @@ export function LiveDetectorPanel({
     } finally {
       setLoadingModel(false);
     }
-  }, [stopCamera]);
+  }, [frameMode, stopCamera]);
 
   const prevLiveTriggerRef = useRef(0);
   useEffect(() => {
@@ -231,7 +247,7 @@ export function LiveDetectorPanel({
       const engine = engineRef.current;
       if (!video || !engine || !engine.isReady() || video.readyState < 2) return;
 
-      const result = engine.detectVideoFrame(video, canvasRef.current, now, scope);
+      const result = engine.detectVideoFrame(video, canvasRef.current, now, scope, mirrored);
       setDetection(result);
 
       if (result.matchedSign && result.confidence >= 0.52) {
@@ -276,7 +292,7 @@ export function LiveDetectorPanel({
 
     rafRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [cameraActive, scope, autoCommit, autoSendOnPause, appendSignToBuffer, commitBuffer]);
+  }, [cameraActive, scope, mirrored, autoCommit, autoSendOnPause, appendSignToBuffer, commitBuffer]);
 
   const handleCommitBufferToBangla = () => {
     commitBuffer();
@@ -389,13 +405,13 @@ export function LiveDetectorPanel({
           </h3>
           {cameraActive && (
             <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 font-mono tabular-nums whitespace-nowrap shrink-0">
-              · Active {detection.faceDetected ? '(Hand + Face)' : '(Hand 21-pt)'}
+              · {detection.faceDetected ? (detection.mouthDetected ? 'Face + Mouth' : 'Face') : 'Searching Face'} · Hands: {detection.hands.length}
               {isMinimized && detection.matchedSign ? ` · ${detection.matchedSign.bangla}` : ''}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {!isMinimized && (
             <>
               <select
@@ -410,6 +426,19 @@ export function LiveDetectorPanel({
                 <option value="alphabets">Alphabets (A–Z)</option>
                 <option value="shapes">33 Hand Shapes</option>
               </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = frameMode === 'tall' ? 'wide' : 'tall';
+                  setFrameMode(next);
+                  if (cameraActive) void startCamera(next);
+                }}
+                title="Switch between 4:3 Tall Frame (more room for mouth, face & hands) and 16:9 Wide Frame"
+                className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              >
+                {frameMode === 'tall' ? '4:3 Full Room' : '16:9 Wide'}
+              </button>
 
               <button
                 type="button"
@@ -433,7 +462,7 @@ export function LiveDetectorPanel({
 
           <button
             type="button"
-            onClick={cameraActive ? stopCamera : startCamera}
+            onClick={() => (cameraActive ? stopCamera() : startCamera())}
             disabled={loadingModel}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
               cameraActive
@@ -444,6 +473,22 @@ export function LiveDetectorPanel({
             {cameraActive ? <CameraOff className="w-3.5 h-3.5" /> : <Camera className="w-3.5 h-3.5" />}
             {loadingModel ? 'Loading MediaPipe...' : cameraActive ? 'Stop Camera' : 'Start Camera'}
           </button>
+
+          {!isMinimized && onToggleExpandCamera && (
+            <button
+              type="button"
+              onClick={onToggleExpandCamera}
+              title={isExpanded ? 'Show 3D Avatar + Camera Side-by-Side' : 'Give Camera Full Stage Space'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                isExpanded
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              {isExpanded ? 'Split View' : 'Big Camera'}
+            </button>
+          )}
 
           {onToggleMinimize && (
             <button
@@ -498,8 +543,10 @@ export function LiveDetectorPanel({
         className={
           isMinimized
             ? 'w-px h-px opacity-0 pointer-events-none overflow-hidden absolute'
-            : `relative flex-1 ${
-                isExpanded ? 'min-h-[380px] lg:min-h-[460px]' : 'min-h-[280px] lg:min-h-[320px]'
+            : `relative flex-1 w-full ${
+                isExpanded
+                  ? 'min-h-[520px] sm:min-h-[600px] lg:min-h-[660px]'
+                  : 'min-h-[400px] sm:min-h-[460px] lg:min-h-[520px]'
               } bg-slate-950 flex items-center justify-center overflow-hidden`
         }
       >
@@ -514,9 +561,33 @@ export function LiveDetectorPanel({
         <canvas
           ref={canvasRef}
           className={`absolute inset-0 w-full h-full object-contain pointer-events-none ${
-            mirrored ? '-scale-x-100' : ''
-          } ${cameraActive ? 'block' : 'hidden'}`}
+            cameraActive ? 'block' : 'hidden'
+          }`}
         />
+
+        {cameraActive && (
+          <div className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div className="inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-950/75 text-[11px] font-medium text-slate-100 backdrop-blur-xs border border-white/10">
+              <span className={detection.faceDetected ? 'text-emerald-300' : 'text-amber-300'}>
+                {detection.faceDetected ? 'Face OK' : 'Face ?'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className={detection.mouthDetected ? 'text-emerald-300' : 'text-amber-300'}>
+                {detection.mouthDetected ? 'Mouth OK' : 'Mouth ?'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className={detection.hands.length > 0 ? 'text-sky-300' : 'text-slate-300'}>
+                Hands: {detection.hands.length}
+              </span>
+            </div>
+
+            {detection.framingTip && (
+              <div className="px-2.5 py-1 rounded-lg bg-amber-950/85 border border-amber-500/40 text-[11px] font-medium text-amber-200">
+                {detection.framingTip}
+              </div>
+            )}
+          </div>
+        )}
 
         {!cameraActive && (
           <div className="flex flex-col items-center justify-center text-center p-6 max-w-md">
@@ -625,7 +696,24 @@ export function LiveDetectorPanel({
 
       {/* Top Candidates, Live Spoken/Signed Watch Strip & Sentence Builder */}
       {!isMinimized && (
-      <div className="p-3 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-900/70 space-y-2">
+      <div className="px-3 py-2 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-900/70 space-y-2">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <span>
+            {signBuffer.length > 0
+              ? `Queued Signs: ${signBuffer.map((s) => s.bangla).join(' · ')}`
+              : 'Live Camera Framing: 4:3 tall view shows face, mouth, chin & hands'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setControlsCollapsed((c) => !c)}
+            className="font-semibold text-sky-700 dark:text-sky-300 hover:underline whitespace-nowrap"
+          >
+            {controlsCollapsed ? 'Show Queue & Controls' : 'More Camera Space'}
+          </button>
+        </div>
+
+        {!controlsCollapsed && (
+        <div className="space-y-2">
         {(liveSpokenInterim || latestWatchMessage) && (
           <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 flex flex-col gap-0.5">
             {liveSpokenInterim ? (
@@ -785,6 +873,8 @@ export function LiveDetectorPanel({
             </button>
           </div>
         </div>
+        </div>
+        )}
       </div>
       )}
     </div>

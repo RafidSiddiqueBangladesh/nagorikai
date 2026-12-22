@@ -1,0 +1,133 @@
+{
+  "name": "Nagorik AI — Verified Civic Notice Ingestion & Contextual RAG Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "node-schedule-trigger",
+      "name": "Schedule Every 12 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 240]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nagorik-notice-ingest",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "node-webhook-trigger",
+      "name": "Event Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 420]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.noticeUrl || 'https://bangladesh.gov.bd'}}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-fetch-notice",
+      "name": "Fetch Official Notice Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map((item, idx) => {\n  const title = item.json.title || 'Verified Government Civic Notice';\n  const section = item.json.section || 'Official Instructions';\n  const authority = item.json.authority || 'Government of Bangladesh Portal';\n  const sourceUrl = item.json.noticeUrl || 'https://bangladesh.gov.bd';\n  const rawText = String(item.json.body || item.json.data || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\n  const paragraphs = rawText.split(/(?<=[।.!?])\\s+/).filter(Boolean);\n  const chunks = [];\n  let buf = '';\n  for (const p of paragraphs) {\n    if (buf.length + p.length > 850 && buf) {\n      chunks.push(buf);\n      buf = p;\n    } else {\n      buf = buf ? buf + ' ' + p : p;\n    }\n  }\n  if (buf) chunks.push(buf);\n  return chunks.map((chunk, cIdx) => ({\n    json: {\n      id: `n8n_${Date.now()}_${idx}_${cIdx}`,\n      document_title: title,\n      section_heading: section,\n      authority,\n      source_url: sourceUrl,\n      verification_status: 'Verified Official Source',\n      contextual_prefix: `This chunk is from [${title}, ${section}] published by ${authority}.`,\n      content: `This chunk is from [${title}, ${section}] published by ${authority}.\\n\\n${chunk}`\n    }\n  }));\n}).flat();"
+      },
+      "id": "node-contextual-chunker",
+      "name": "Semantic Chunker + Contextual Prefix",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: { parts: [{ text: $json.content }] }, outputDimensionality: 768 }) }}",
+        "options": {}
+      },
+      "id": "node-gemini-embed",
+      "name": "Gemini Embedding (gemini-embedding-2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SUPABASE_URL + '/rest/v1/civic_documents'}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{$env.SUPABASE_SERVICE_ROLE_KEY}}"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{'Bearer ' + $env.SUPABASE_SERVICE_ROLE_KEY}}"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('Semantic Chunker + Contextual Prefix').item.json.id, document_title: $('Semantic Chunker + Contextual Prefix').item.json.document_title, section_heading: $('Semantic Chunker + Contextual Prefix').item.json.section_heading, authority: $('Semantic Chunker + Contextual Prefix').item.json.authority, source_url: $('Semantic Chunker + Contextual Prefix').item.json.source_url, verification_status: $('Semantic Chunker + Contextual Prefix').item.json.verification_status, contextual_prefix: $('Semantic Chunker + Contextual Prefix').item.json.contextual_prefix, content: $('Semantic Chunker + Contextual Prefix').item.json.content, embedding: $json.embedding.values }) }}",
+        "options": {}
+      },
+      "id": "node-supabase-upsert",
+      "name": "Upsert into Supabase pgvector",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1240, 320]
+    }
+  ],
+  "connections": {
+    "Schedule Every 12 Hours": {
+      "main": [[{ "node": "Fetch Official Notice Page", "type": "main", "index": 0 }]]
+    },
+    "Event Webhook Trigger": {
+      "main": [[{ "node": "Fetch Official Notice Page", "type": "main", "index": 0 }]]
+    },
+    "Fetch Official Notice Page": {
+      "main": [[{ "node": "Semantic Chunker + Contextual Prefix", "type": "main", "index": 0 }]]
+    },
+    "Semantic Chunker + Contextual Prefix": {
+      "main": [[{ "node": "Gemini Embedding (gemini-embedding-2)", "type": "main", "index": 0 }]]
+    },
+    "Gemini Embedding (gemini-embedding-2)": {
+      "main": [[{ "node": "Upsert into Supabase pgvector", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": ["nagorik-ai", "civicsphere", "rag", "bangladesh-notices"]
+}

@@ -9,6 +9,15 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { useCivic } from '../../context/CivicContext';
 import { BANGLADESH_DISTRICTS } from '../../data/bangladeshGeoData';
 import { FOLLOW_THE_MONEY_DETAILS, TRANSPARENCY_PROJECTS } from '../../data/civicDataset';
@@ -62,6 +71,15 @@ export function TransparencySection({ compact = false }: { compact?: boolean }) 
     });
     return sorted.slice(0, compact ? 4 : 10);
   }, [compact, rankingMetric]);
+
+  const rankingChartData = useMemo(
+    () =>
+      rankedMunicipalities.map((m) => ({
+        name: isBn ? m.nameBn : m.nameEn,
+        value: m.dashboard[rankingMetric],
+      })),
+    [isBn, rankedMunicipalities, rankingMetric],
+  );
 
   const activeMoneyTrail =
     FOLLOW_THE_MONEY_DETAILS[activeProjectId] || FOLLOW_THE_MONEY_DETAILS['tp-1'];
@@ -351,6 +369,39 @@ export function TransparencySection({ compact = false }: { compact?: boolean }) 
                 <option value="complaintResolutionRate">Complaint Resolution (%)</option>
                 <option value="satisfactionRating">Citizen Satisfaction (/5.0)</option>
               </select>
+            </div>
+
+            {/* Recharts Interactive Municipality Comparison Chart */}
+            <div className="h-52 w-full rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/70 dark:border-white/10 p-2.5">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={rankingChartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-15} textAnchor="end" height={38} />
+                  <YAxis
+                    tick={{ fontSize: 10 }}
+                    domain={[0, rankingMetric === 'satisfactionRating' ? 5 : 100]}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: '10px',
+                      fontSize: '11px',
+                      borderColor: 'rgba(16,185,129,0.3)',
+                    }}
+                  />
+                  <Bar
+                    dataKey="value"
+                    name={
+                      rankingMetric === 'transparencyScore'
+                        ? 'Transparency Index'
+                        : rankingMetric === 'complaintResolutionRate'
+                          ? 'Resolution %'
+                          : 'Satisfaction /5'
+                    }
+                    fill="#059669"
+                    radius={[6, 6, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
 
             <div className="space-y-3">

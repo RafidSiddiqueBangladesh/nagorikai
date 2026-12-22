@@ -503,7 +503,7 @@ function CivicSphereShell() {
                   {/* Hero Visual Card */}
                   <div className="gsap-hero-visual flex-1 min-h-[210px] relative rounded-2xl overflow-hidden border border-white/25 shadow-2xl bg-slate-900">
                     <img
-                      src="/src/assets/images/hero_dhaka_civic_1794946111897.jpg"
+                      src="/images/hero_dhaka_civic_1794946111897.jpg"
                       alt="Modern civic architecture and green boulevard in Dhaka, Bangladesh"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"

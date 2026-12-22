@@ -13,7 +13,7 @@ import type {
   PolicyItem,
   ProjectMoneyTrail,
   TransparencyProject,
-} from '../types/civicsphere';
+} from '../types/civicsphere.ts';
 
 export const SERVICE_CATEGORIES = [
   { id: 'nid', labelEn: 'National Identity', labelBn: 'জাতীয় পরিচয়পত্র (NID)' },
@@ -818,7 +818,7 @@ export const CIVIC_NEWS_ITEMS: CivicNewsItem[] = [
     sourceUrl: 'https://lgd.gov.bd',
     publishedAt: '2026-11-16',
     factStatus: 'Verified Source',
-    imageUrl: '/src/assets/images/civic_inclusion_community_1794946111524.jpg',
+    imageUrl: '/images/civic_inclusion_community_1794946111524.jpg',
   },
   {
     id: 'news-2',
@@ -832,7 +832,7 @@ export const CIVIC_NEWS_ITEMS: CivicNewsItem[] = [
     sourceUrl: 'https://dmtcl.gov.bd',
     publishedAt: '2026-11-14',
     factStatus: 'Verified Source',
-    imageUrl: '/src/assets/images/civic_urban_infrastructure_1794946112932.jpg',
+    imageUrl: '/images/civic_urban_infrastructure_1794946112932.jpg',
   },
   {
     id: 'news-3',
@@ -846,7 +846,7 @@ export const CIVIC_NEWS_ITEMS: CivicNewsItem[] = [
     sourceUrl: 'https://nlaso.gov.bd',
     publishedAt: '2026-11-12',
     factStatus: 'Verified Source',
-    imageUrl: '/src/assets/images/civic_legal_aid_1794946113104.jpg',
+    imageUrl: '/images/civic_legal_aid_1794946113104.jpg',
   },
 ];
 

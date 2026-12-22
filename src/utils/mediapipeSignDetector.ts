@@ -43,6 +43,11 @@ interface FaceAnchors {
   forehead: { x: number; y: number };
   nose: { x: number; y: number };
   mouth: { x: number; y: number };
+  upperLip: { x: number; y: number };
+  lowerLip: { x: number; y: number };
+  mouthLeft: { x: number; y: number };
+  mouthRight: { x: number; y: number };
+  lipContour: Array<{ x: number; y: number }>;
   chin: { x: number; y: number };
   leftCheek: { x: number; y: number };
   rightCheek: { x: number; y: number };
@@ -50,6 +55,10 @@ interface FaceAnchors {
   rightEar: { x: number; y: number };
   faceHeight: number;
 }
+
+const OUTER_LIP_INDICES = [
+  61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185,
+];
 
 function dist2D(a: { x: number; y: number }, b: { x: number; y: number }): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -395,9 +404,9 @@ export class MediaPipeSignEngine {
           },
           runningMode: 'VIDEO',
           numHands: 2,
-          minHandDetectionConfidence: 0.45,
-          minHandPresenceConfidence: 0.45,
-          minTrackingConfidence: 0.45,
+          minHandDetectionConfidence: 0.35,
+          minHandPresenceConfidence: 0.35,
+          minTrackingConfidence: 0.35,
         });
       } catch {
         this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
@@ -407,9 +416,9 @@ export class MediaPipeSignEngine {
           },
           runningMode: 'VIDEO',
           numHands: 2,
-          minHandDetectionConfidence: 0.45,
-          minHandPresenceConfidence: 0.45,
-          minTrackingConfidence: 0.45,
+          minHandDetectionConfidence: 0.35,
+          minHandPresenceConfidence: 0.35,
+          minTrackingConfidence: 0.35,
         });
       }
 
@@ -421,8 +430,8 @@ export class MediaPipeSignEngine {
           },
           runningMode: 'VIDEO',
           numFaces: 1,
-          minFaceDetectionConfidence: 0.45,
-          minFacePresenceConfidence: 0.45,
+          minFaceDetectionConfidence: 0.35,
+          minFacePresenceConfidence: 0.35,
         });
       } catch {
         // Face landmarks enhance nose/chin/ear anchor accuracy; graceful fallback works if unavailable
@@ -449,6 +458,7 @@ export class MediaPipeSignEngine {
     canvas: HTMLCanvasElement | null,
     timestampMs: number,
     scopeFilter: 'all' | 'vocab' | 'numbers' | 'alphabets' | 'shapes' = 'all',
+    mirrored = true,
   ): MediaPipeDetectionResult {
     if (!this.handLandmarker || video.readyState < 2) {
       return {
@@ -457,6 +467,8 @@ export class MediaPipeSignEngine {
         confidence: 0,
         topCandidates: [],
         faceDetected: false,
+        mouthDetected: false,
+        framingTip: null,
       };
     }
 
@@ -467,10 +479,21 @@ export class MediaPipeSignEngine {
         const faceRes = this.faceLandmarker.detectForVideo(video, timestampMs);
         if (faceRes.faceLandmarks && faceRes.faceLandmarks.length > 0) {
           const fl = faceRes.faceLandmarks[0];
+          const upperLip = fl[13] || fl[0];
+          const lowerLip = fl[14] || fl[17] || fl[0];
+          const mouthCenter = {
+            x: (upperLip.x + lowerLip.x) * 0.5,
+            y: (upperLip.y + lowerLip.y) * 0.5,
+          };
           faceAnchors = {
             forehead: fl[10],
             nose: fl[1],
-            mouth: fl[0],
+            mouth: mouthCenter,
+            upperLip,
+            lowerLip,
+            mouthLeft: fl[61] || mouthCenter,
+            mouthRight: fl[291] || mouthCenter,
+            lipContour: OUTER_LIP_INDICES.map((i) => fl[i]).filter(Boolean),
             chin: fl[152],
             leftCheek: fl[234],
             rightCheek: fl[454],
@@ -481,6 +504,15 @@ export class MediaPipeSignEngine {
         }
       } catch {
         faceAnchors = null;
+      }
+    }
+
+    let framingTip: string | null = null;
+    if (faceAnchors) {
+      if (faceAnchors.faceHeight > 0.52 || faceAnchors.chin.y > 0.88) {
+        framingTip = 'Move slightly back so mouth, chin & hands all fit comfortably.';
+      } else if (faceAnchors.forehead.y < 0.04) {
+        framingTip = 'Tilt camera slightly up or sit further back for full head & hand room.';
       }
     }
 
@@ -536,7 +568,7 @@ export class MediaPipeSignEngine {
     }
 
     if (canvas) {
-      this.drawOverlay(canvas, video, handResult.landmarks || [], faceAnchors, hands);
+      this.drawOverlay(canvas, video, handResult.landmarks || [], faceAnchors, hands, mirrored);
     }
 
     if (hands.length === 0) {
@@ -546,6 +578,8 @@ export class MediaPipeSignEngine {
         confidence: 0,
         topCandidates: [],
         faceDetected: Boolean(faceAnchors),
+        mouthDetected: Boolean(faceAnchors && faceAnchors.mouth.y > 0.02 && faceAnchors.mouth.y < 0.98),
+        framingTip,
       };
     }
 
@@ -641,6 +675,8 @@ export class MediaPipeSignEngine {
       confidence: top ? top.score : 0,
       topCandidates,
       faceDetected: Boolean(faceAnchors),
+      mouthDetected: Boolean(faceAnchors && faceAnchors.mouth.y > 0.02 && faceAnchors.mouth.y < 0.98),
+      framingTip,
     };
   }
 
@@ -650,6 +686,7 @@ export class MediaPipeSignEngine {
     allHands: NormalizedLandmark[][],
     faceAnchors: FaceAnchors | null,
     telemetry: DetectedHandTelemetry[],
+    mirrored = true,
   ): void {
     const w = video.videoWidth || 640;
     const h = video.videoHeight || 480;
@@ -662,21 +699,53 @@ export class MediaPipeSignEngine {
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
 
-    // Draw subtle face anatomical reference anchors (nose, mouth, chin, forehead, ears)
+    const mapX = (nx: number) => (mirrored ? (1 - nx) * w : nx * w);
+    const mapY = (ny: number) => ny * h;
+
+    // Draw face anatomical anchors + lip contour + crisp readable labels (Forehead, Nose, Mouth, Chin)
     if (faceAnchors) {
-      const anchors = [
-        faceAnchors.forehead,
-        faceAnchors.nose,
-        faceAnchors.mouth,
-        faceAnchors.chin,
-        faceAnchors.leftEar,
-        faceAnchors.rightEar,
-      ];
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
-      for (const pt of anchors) {
+      if (faceAnchors.lipContour.length > 2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.82)';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(pt.x * w, pt.y * h, 3.2, 0, Math.PI * 2);
+        faceAnchors.lipContour.forEach((pt, idx) => {
+          const lx = mapX(pt.x);
+          const ly = mapY(pt.y);
+          if (idx === 0) ctx.moveTo(lx, ly);
+          else ctx.lineTo(lx, ly);
+        });
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const labeledAnchors: Array<{ pt: { x: number; y: number }; label?: string; color: string }> = [
+        { pt: faceAnchors.forehead, label: 'Forehead', color: 'rgba(56, 189, 248, 0.85)' },
+        { pt: faceAnchors.nose, label: 'Nose', color: 'rgba(56, 189, 248, 0.9)' },
+        { pt: faceAnchors.mouth, label: 'Mouth', color: 'rgba(52, 211, 153, 0.95)' },
+        { pt: faceAnchors.chin, label: 'Chin', color: 'rgba(56, 189, 248, 0.9)' },
+        { pt: faceAnchors.leftEar, color: 'rgba(56, 189, 248, 0.7)' },
+        { pt: faceAnchors.rightEar, color: 'rgba(56, 189, 248, 0.7)' },
+        { pt: faceAnchors.leftCheek, color: 'rgba(56, 189, 248, 0.65)' },
+        { pt: faceAnchors.rightCheek, color: 'rgba(56, 189, 248, 0.65)' },
+      ];
+
+      ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+      for (const item of labeledAnchors) {
+        const px = mapX(item.pt.x);
+        const py = mapY(item.pt.y);
+        ctx.fillStyle = item.color;
+        ctx.beginPath();
+        ctx.arc(px, py, item.label === 'Mouth' ? 3.8 : 3.1, 0, Math.PI * 2);
         ctx.fill();
+        if (item.label) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+          const tw = ctx.measureText(item.label).width;
+          ctx.fillRect(px + 6, py - 9, tw + 6, 14);
+          ctx.fillStyle = item.label === 'Mouth' ? '#6ee7b7' : '#e0f2fe';
+          ctx.fillText(item.label, px + 9, py + 2);
+        }
       }
     }
 
@@ -686,14 +755,14 @@ export class MediaPipeSignEngine {
       const jointColor = isPrimary ? '#e0f2fe' : '#ffe4e6';
 
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       ctx.lineCap = 'round';
       for (const [a, b] of HAND_CONNECTIONS) {
         const p1 = landmarks[a];
         const p2 = landmarks[b];
         ctx.beginPath();
-        ctx.moveTo(p1.x * w, p1.y * h);
-        ctx.lineTo(p2.x * w, p2.y * h);
+        ctx.moveTo(mapX(p1.x), mapY(p1.y));
+        ctx.lineTo(mapX(p2.x), mapY(p2.y));
         ctx.stroke();
       }
 
@@ -702,7 +771,7 @@ export class MediaPipeSignEngine {
         const radius = i === 4 || i === 8 || i === 12 || i === 16 || i === 20 ? 4.5 : 3;
         ctx.fillStyle = jointColor;
         ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, radius, 0, Math.PI * 2);
+        ctx.arc(mapX(p.x), mapY(p.y), radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = strokeColor;
         ctx.lineWidth = 1.2;
@@ -712,13 +781,13 @@ export class MediaPipeSignEngine {
       const info = telemetry[idx];
       if (info) {
         const wrist = landmarks[0];
-        const label = `#${info.shapeId} ${info.shapeEnglish}`;
+        const label = `#${info.shapeId} ${info.shapeEnglish} · ${info.zone}`;
         ctx.save();
         ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
         const textW = ctx.measureText(label).width;
-        const bx = Math.max(8, Math.min(w - textW - 20, wrist.x * w - textW / 2));
-        const by = Math.min(h - 14, wrist.y * h + 24);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+        const bx = Math.max(8, Math.min(w - textW - 20, mapX(wrist.x) - textW / 2));
+        const by = Math.min(h - 14, mapY(wrist.y) + 24);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
         ctx.fillRect(bx - 6, by - 14, textW + 12, 20);
         ctx.fillStyle = '#f8fafc';
         ctx.fillText(label, bx, by);

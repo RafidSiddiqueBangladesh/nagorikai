@@ -64,23 +64,28 @@ export function SphereAiPanel({
     }
   }, [sphereInitialPrompt]);
 
-  const askSphereAi = async (customPrompt?: string) => {
+  const askSphereAi = async (customPrompt?: string, overrideLang?: 'en' | 'bn') => {
     const q = (customPrompt ?? query).trim();
     if (!q) return;
+    const effectiveLang = overrideLang ?? language;
     setLoading(true);
     setErrorMsg(null);
     setFeedbackMsg(null);
+    setActiveAnswer(null);
     try {
       const res = await fetch('/api/civic/ai/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: q,
-          language,
-          history: aiHistory.slice(0, 3).map((h) => ({
-            role: 'user',
-            text: `${h.question} -> ${h.answer.shortExplanation}`,
-          })),
+          language: effectiveLang,
+          history: aiHistory
+            .slice(0, 3)
+            .reverse()
+            .map((h) => ({
+              role: 'user',
+              text: `${h.question} -> ${h.answer.shortExplanation}`,
+            })),
         }),
       });
       const data = await res.json();
@@ -364,7 +369,7 @@ export function SphereAiPanel({
                     onClick={() => {
                       const nextLang = language === 'en' ? 'bn' : 'en';
                       setLanguage(nextLang);
-                      askSphereAi(activeQuestion);
+                      askSphereAi(activeQuestion, nextLang);
                     }}
                     className="px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-100 rounded-lg"
                   >
@@ -410,7 +415,7 @@ export function SphereAiPanel({
                   01. Eligibility Requirements
                 </h4>
                 <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200 list-disc pl-4">
-                  {activeAnswer.eligibility.map((item, idx) => (
+                  {(activeAnswer.eligibility || []).map((item, idx) => (
                     <li key={idx}>{item}</li>
                   ))}
                 </ul>
@@ -422,7 +427,7 @@ export function SphereAiPanel({
                   02. Interactive Document Checklist
                 </h4>
                 <div className="space-y-1.5">
-                  {activeAnswer.requiredDocuments.map((doc, idx) => (
+                  {(activeAnswer.requiredDocuments || []).map((doc, idx) => (
                     <label
                       key={idx}
                       className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
@@ -449,7 +454,7 @@ export function SphereAiPanel({
                 03. Step-by-Step Application Process
               </h4>
               <ol className="space-y-2 text-xs text-slate-700 dark:text-slate-200 list-decimal pl-4">
-                {activeAnswer.steps.map((st, idx) => (
+                {(activeAnswer.steps || []).map((st, idx) => (
                   <li key={idx} className="leading-relaxed">
                     {st}
                   </li>
