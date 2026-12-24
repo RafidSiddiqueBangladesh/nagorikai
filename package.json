@@ -9,7 +9,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "mcp:http": "tsx mcp/http-server.ts",
+    "eval": "tsx scripts/run-eval.ts",
+    "ingest:dry": "tsx scripts/ingest.ts"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",

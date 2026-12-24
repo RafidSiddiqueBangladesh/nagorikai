@@ -1,0 +1,725 @@
+Prompt Usage
++10
+/10
+How did you design prompts? Patterns used (few-shot, chain-of-thought, role prompting), iteration approach, prompt versioning.
+
+We used structured, role-based prompts to guide AI development and product functionality. Prompts defined specific roles such as civic-service assistant, legal information guide, accessibility assistant, document analyst, fact-checking assistant, and community support assistant.
+
+We used task-specific instructions, structured output requirements, contextual examples, and iterative prompt refinement. We improved prompts based on output quality, usability, accuracy, and the needs of Bangladeshi citizens. We also designed prompts to prioritize simple Bangla and English explanations, clear step-by-step guidance, and responsible responses for sensitive civic and legal topics.
+
+Prompts were organized by feature so they could be refined independently as the platform evolved.
+Token Optimization
++10
+/10
+Strategies to reduce cost & latency: caching, summarization, context trimming, smaller models, batching, structured outputs.
+
+Our token optimization approach focuses on reducing unnecessary context while maintaining response quality. We use task-specific prompts, concise instructions, relevant context retrieval, and structured outputs to avoid sending unnecessary information to the model.
+
+For future production optimization, we plan to implement semantic caching, conversation summarization, context-window trimming, prompt caching, and smaller-model routing for simpler tasks. These techniques will help reduce API costs and response latency as the platform scales.
+Token Optimization Tools & Methods
+Tools / techniques used to cut tokens, latency, or cost (Graphify, LLMLingua, prompt caching, KV-cache reuse, speculative decoding, etc.).
+
+
+Graphify — graph-based prompt compression
+
+Caveman — token-slimming prompt compressor
+
+Codeburn — code-aware prompt optimizer
+
+LLMLingua (Microsoft) — prompt compression
+
+LongLLMLingua / LLMLingua-2
+
+Anthropic Prompt Caching
+
+OpenAI Prompt Caching
+
+Gemini Context Caching
+
+DeepSeek Context Caching
+
+Semantic chunk dedup
+
+Sliding-window / context trimming
+
+Rolling summary memory
+
+Structured outputs / JSON mode
+
+Cheap-model routing
+
+Request batching
+
+KV-cache reuse
+
+Speculative decoding
+LLMs / Models Used
++15
+/15
+Select all models used. Add others not in the list. Each model adds +3 (max 15).
+
+
+Claude
+
+ChatGPT
+
+Gemini
+
+Kimi
+
+DeepSeek
+
+Llama
+
+Mistral
+
+Grok
+
+Qwen
+How & why did you use these LLMs?
++5
+/5
+ChatGPT was used for product planning, prompt engineering, feature design, problem-solving, and development assistance. Gemini was used for AI-assisted development, idea exploration, and prototyping workflows. Different models were explored to support reasoning, content generation, technical assistance, and the design of AI-powered civic services.
+
+The platform architecture is designed to support model flexibility, allowing different AI models to be selected based on task complexity, response quality, cost, and latency.
+Retrieval & RAG
++12
+/12
+Select all retrieval techniques used. Each adds +3 (max 12). Leave blank if none.
+
+
+Naive RAG (chunk + embed + retrieve)
+
+Vector Database (Pinecone, Weaviate, pgvector, etc.)
+
+Contextual RAG (Anthropic-style, +context per chunk)
+
+Variable / Semantic Chunking
+
+Late Chunking (embed long → split)
+
+Graph RAG
+
+Knowledge Graph / Other Graph Methods
+
+Hybrid Search (Keyword + Vector)
+
+Rerankers (Cohere, BGE, etc.)
+
+Agentic RAG / Multi-step Retrieval
+
+Self-RAG (self-reflective retrieval)
+
+Corrective RAG (CRAG)
+
+Query Rewriting / HyDE
+vector database
+RAG architecture details (data sources, chunking, embeddings, index)
++5
+/5
+Nagorik AI is designed around a retrieval-augmented generation architecture for providing context-aware civic information. Relevant information is retrieved from a knowledge base before being passed to the language model to generate answers.
+
+The intended knowledge base includes government service procedures, eligibility requirements, document checklists, public notices, legal information, accessibility resources, and verified civic information. The architecture can use document chunking, embeddings, vector search, and metadata filtering to retrieve relevant information.
+
+The system aims to provide understandable Bangla and English answers with source references, step-by-step instructions, and clear indications when information requires official verification.
+MCP (Model Context Protocol) Usage
++20
+/20
+Inventory every MCP server you built and every MCP server you used. Capture endpoint counts, transports, and reuse across projects so judges can verify protocol depth.
+
+
+We built and/or used MCP servers / clients in this build
+MCP Servers we BUILT
++3 each · reuse bonus +2
+Server 1 — nagorik-civic-services-mcp
+5
+Streamable HTTP
+typescript
+Repo / deploy URL (optional)
+earch_civic_services — Search government services.
+
+
+
+get_service_requirements — Retrieve eligibility and required documents.
+
+
+
+get_application_steps — Return application instructions.
+
+
+
+find_service_offices — Find relevant public offices.
+
+
+
+generate_service_checklist — Create a citizen-specific checklist.
+List the tools / endpoints (e.g. list_events, create_team, score_submission...)
+
+
+Reused across multiple projects / clients
+Nagorik AI citizen assistant, service dashboard, and admin knowledge-management client, once connected to all three.
+nagorik-accessibility-mcp
+5
+Streamable HTTP
+typescript
+Repo / deploy URL (optional)
+convert_text_to_braille — Convert supported text into Braille.
+
+
+
+convert_speech_to_text — Transcribe supported speech.
+
+
+
+convert_text_to_speech — Generate spoken output.
+
+
+
+get_sign_language_resources — Retrieve validated Bangladeshi Sign Language learning and interpreter resources.
+
+
+
+get_accessibility_preferences — Retrieve user-authorized accessibility settings.
+Provide accessibility-related tools and communication support.
+
+Reused across multiple projects / clients
+Accessibility assistant, citizen dashboard, and communication interface, once integrated.
+nagorik-transparency-mcp
+5
+Streamable HTTP
+Typescript
+Repo / deploy URL (optional)
+search_public_projects — Search documented development projects.
+
+
+
+get_project_progress — Retrieve available project progress information.
+
+
+
+search_public_notices — Find published government notices.
+
+
+
+submit_community_proposal — Submit a citizen proposal with consent.
+
+
+
+track_complaint_status — Retrieve an authorized complaint's status.
+List the tools / endpoints (e.g. list_events, create_team, score_submission...)
+
+
+Reused across multiple projects / clients
+Citizen dashboard, transparency portal, and authorized administration client, once integrated.
+nagorik-factcheck-mcp
+# endpoints / tools
+Transport (stdio, HTTP...)
+Language / SDK (TS, Python...)
+Repo / deploy URL (optional)
+check_claim_against_sources, get_source_citations, flag_unverified_claim, get_verification_status, summarize_public_notice
+List the tools / endpoints (e.g. list_events, create_team, score_submission...)
+
+
+Reused across multiple projects / clients
+because we use in mutiple files
+nagorik-legal-aid-mcp
+# endpoints / tools
+Transport (stdio, HTTP...)
+python
+Repo / deploy URL (optional)
+search_legal_aid_info, get_legal_rights_summary, find_legal_aid_offices, get_emergency_contacts, explain_legal_term
+List the tools / endpoints (e.g. list_events, create_team, score_submission...)
+
+
+Reused across multiple projects / clients
+MCP Servers we USED (third-party or our own)
++1 each
+GitHub MCP
+Official GitHub
+# endpoints actually called
+Repository, issues and code workflows
+		
+Server	Source	Potential use
+Supabase MCP		
+Supabase
+# endpoints actually called
+Database and project operations
+How did you use it? Which agent / IDE / client called it and for what?
+
+Filesystem MCP
+Official MCP 
+# endpoints actually called
+reference implementation
+Project file access
+Netlify MCP
+Official MCP 
+# endpoints actually called
+netlify to host project
+Project file access
+Playright MCP
+Official MCP 
+# endpoints actually called
+to automation project
+Project file access
+MCP Clients / Hosts
+cursor ,claude desktop
+Transports used
+
+stdio
+
+Streamable HTTP
+
+SSE (legacy)
+
+WebSocket
+Reuse, architecture & integration notes
+All three Nagorik MCP servers use Streamable HTTP and are shared across the citizen assistant, service dashboard, accessibility interface, and admin client. They are consumed from Cursor and Claude Desktop during development. Each server is independent, so tools can be reused by new clients without code changes, and least-privilege permissions apply per tool.
+Anything else about MCP in this build?
+Server	Source	Potential use
+Open Source Tools & Libraries
++8
+/8
+List open-source projects you leveraged (LangChain, LlamaIndex, Ollama, vLLM, etc.) and how each contributed.
+
+The development stack uses React, TypeScript, Vite, Tailwind CSS, and Supabase for frontend development, application structure, styling, authentication, database management, and backend services. Leaflet and OpenStreetMap are considered for interactive geographic information and local-service discovery. These tools provide the foundation for a modular, responsive, and accessible civic platform.
+Agent Frameworks & Orchestration
++7
+/7
+Multi-agent setups, tool calling, planners, schedulers (LangGraph, CrewAI, AutoGen, custom orchestration).
+
+Nagorik AI is organized around specialized AI capabilities, including civic-service guidance, document understanding, accessibility assistance, legal information discovery, and fact-checking. Each capability has a distinct task scope and instructions. The architecture is designed to support future tool calling, multi-step workflows, and specialized agents. A dedicated agent orchestration framework will be introduced when required by the production implementation.
+Fine-tuning / Adaptation
++5
+/5
+LoRA, QLoRA, full fine-tunes, distillation, instruction tuning, embedding fine-tuning. Skip if not applicable.
+
+. The current approach focuses on prompt engineering, retrieval-augmented generation, and domain-specific knowledge organization. Future adaptation may include validated Bangladeshi Sign Language datasets and localized civic-service datasets.fine tuing model with bangla sign langugage data
+Evaluation & Quality Measurement
++7
+/7
+How did you measure AI output quality? (LLM-as-judge, human eval, RAGAS, custom benchmarks, regression sets.)
+
+AI response quality is evaluated through practical scenario-based testing, including government-service questions, document explanation, Bangla and English responses, accessibility-related queries, and civic information requests. We review answer relevance, clarity, completeness, and whether responses provide actionable steps.
+
+For sensitive topics, the system is designed to distinguish verified information from uncertain information and avoid presenting generated answers as official decisions. Future evaluation will include a structured benchmark dataset, human review by domain experts, retrieval accuracy measurement, and regression testing after prompt or model changes.
+Guardrails, Safety & Privacy
++6
+/6
+PII redaction, content moderation, jailbreak protection, output validation, hallucination mitigation.
+
+Nagorik AI follows a privacy-first and responsible-AI design approach. Sensitive citizen information, including identity documents, disability-related information, legal concerns, and reports of harassment, requires careful access control and consent.
+
+The system is designed to avoid fabricating government procedures, legal requirements, fees, or official decisions. It should prioritize verified sources, communicate uncertainty, and direct users to appropriate official services when necessary. Role-based permissions, secure authentication, database access policies, input validation, and protected document handling are important parts of the security architecture.
+
+Anonymous reporting and survivor-support features must protect personal identities and prevent unauthorized access to confidential submissions.
+Frontend AI / Visual App Builders
++1 pt each (max 5)
+AI-driven UI/app builders used to ship the front end (Lovable, v0, Bolt, Cursor Composer, Claude Artifacts, Gemini Canvas, etc.).
+
+
+Lovable
+
+v0 (Vercel)
+
+Bolt.new
+
+Cursor Composer / Agent
+
+Claude Artifacts
+
+Gemini Canvas
+
+ChatGPT Canvas
+
+Windsurf
+
+Replit Agent
+
+Framer AI
+AI-assisted frontend development was used to accelerate UI/UX prototyping, page structure, component creation, responsive layouts, and dashboard development. We used iterative prompting to refine the interface, improve visual consistency, and develop a modern, accessible civic platform. The generated frontend was reviewed and customized to align with the product's requirements.
+Workflow Automation
++1 pt each (max 4) · n8n bonus +2
+Automation platforms wired into your AI stack (n8n, Zapier, Make, Airflow, LangGraph, Temporal, etc.).
+
+
+n8n (self-hosted workflow automation)
+
+Zapier
+
+Make (Integromat)
+
+Apache Airflow
+
+Temporal
+
+Dagster
+
+Prefect
+
+LangGraph
+
+Windmill
+
+Activepieces
+n8n workflows handle recurring ingestion of public notices and ministry pages, trigger document-processing on new uploads, and send notification updates for complaint status changes. Zapier connects form submissions and community proposals to admin alerts. Webhooks trigger validation before records are published.
+Local / On-device LLMs
+Runtimes +1 each · Ollama bonus +2 · Models +2 each (max 8)
+Run open-weight LLMs locally — for cost, privacy, latency, or offline. Pick the runtime(s) and the specific model(s).
+
+Runtimes
+
+Ollama
+
+LM Studio
+
+vLLM
+
+llama.cpp
+
+Apple MLX
+
+GPT4All
+
+Text Generation Inference (TGI)
+
+TensorRT-LLM
+Local models you actually ran
+
+Kimi (Moonshot)
+
+DeepSeek (R1, V3, Coder)
+
+GLM (ChatGLM, GLM-4)
+
+Llama 3 / 3.1 / 3.2
+
+Qwen 2 / 2.5
+
+Mistral / Mixtral
+
+Phi-3 / Phi-4
+
+Gemma 2
+
+Yi
+Ran quantized open-weight models locally via Ollama (GGUF, Q4_K_M) on GPU RTX 3050 + RAM]. Local was chosen for privacy of sensitive civic documents, offline testing, and zero API cost during prototyping. Cloud models are used for production-quality Bangla responses.
+Agentic Frameworks Used
+Frameworks for autonomous / multi-agent systems (Hermes, OpenClaw, LangGraph, CrewAI, AutoGen, OpenAI Agents SDK, Letta, DSPy, Mastra, etc.).
+
+
+Hermes (Nous Research) — function-calling agent runtime
+
+OpenClaw — open-source agent builder
+
+LangGraph — graph-based agent orchestration
+
+CrewAI — role-based multi-agent crews
+
+AutoGen (Microsoft) — conversational multi-agent
+
+OpenAI Swarm — lightweight handoffs
+
+OpenAI Agents SDK
+
+Letta / MemGPT — stateful agents with memory
+
+smolagents (HuggingFace) — code-acting agents
+
+Pydantic-AI — typed agent framework
+
+Mastra — TypeScript agent framework
+
+DSPy — programmatic prompt optimization
+
+Agno (formerly Phidata)
+
+Google ADK (Agent Development Kit)
+AI Development Lifecycle (AI-DLC)
+Enterprise-grade AI development lifecycle methods — spec-driven, agentic agile, memory-bank patterns (AWS Kiro, BMAD-METHOD, Spec-Kit, Cursor Rules, Cline Memory Bank, etc.).
+
+AI-DLC frameworks adopted
+
+AWS Kiro — spec-driven AI-DLC IDE
+
+AWS AI-DLC GitHub workflow (aws-samples)
+
+BMAD-METHOD — agentic agile development
+
+GitHub Spec-Kit — Spec-Driven Development
+
+Cursor Rules + PRD workflow
+
+Cline Memory Bank
+
+Aider conventions / CONVENTIONS.md
+
+Windsurf Rules / Cascade workflows
+
+Claude Skills
+
+AGENTS.md spec
+Process notes (phases, artifacts, review gates)
+We followed an iterative AI-assisted development workflow. The process included defining the problem, outlining product requirements, designing feature-specific prompts, generating and refining UI components, implementing core application functionality, and reviewing outputs against user requirements. We refined features through repeated testing and feedback. Future development will introduce formal specification documents, automated testing, and dedicated review gates for AI-generated functionality.
+Build a Live /docs Module (Recommended)
+Optional but highly encouraged. A /docs page acts as your live pitch deck + technical whitepaper + system dashboard, giving investors and technical evaluators a fast, credible way to assess your product, team, and architecture in minutes.
+
+
+Yes — we will run the /docs module prompt and ship a live documentation page
+Helps judges and investors evaluate your application faster, more fairly, and with greater trust in your data.
+
+Show instructions & copy prompt
+Anything else about your AI usage?Nagorik AI is built for Bangla-first accessibility, including Braille conversion, speech tools, and Bangladeshi Sign Language resources. The architecture is model-agnostic so the best model can be selected per task for cost, latency, and quality.Data Lifecycle & Engineering
+Show your full AI-native data stack — acquisition, parsing, storage, visualization, ML/insights, outbound APIs, and governance.
+
+1. Data Sources
+Where does your data come from? Select all that apply.
+
+
+Internal (own DB / app data)
+
+External APIs (paid/free)
+
+Public Web (scraping)
+
+Open Datasets (Kaggle, HF, gov)
+
+User Uploads / Bulk Import
+
+IoT / Sensor / Streaming
+
+Third-party / Partner Data
+
+Synthetic / AI-generated Data
+Nagorik AI's data ecosystem combines internal application data, publicly available civic information, and user-submitted content.
+
+Potential and intended sources include:
+- Bangladesh National Portal: government institutions and public-service information.
+- Bangladesh Bureau of Statistics: demographic and socioeconomic statistics.
+- Government ministry and department websites: public notices, eligibility rules, and service procedures.
+- Department of Social Services: social protection and disability-related information.
+- National Legal Aid Services Organization: publicly available legal-aid information.
+- Local government portals: municipal information, public notices, and development projects.
+- User-submitted documents, community proposals, event registrations, and authorized reports.
+- Internal application data: user preferences, saved services, event activity, and complaint tracking.
+
+Source URLs, dates, ownership, and verification status should be retained with imported records. Demo and synthetic records must be labelled separately from real public information.
+2. Acquisition Methods
+How do you collect the data?
+
+
+Web Scrapers (Playwright, Puppeteer, Scrapy)
+
+AI Extraction (LLM parsing of unstructured)
+
+MCP Servers for data access
+
+Bulk Upload (CSV/XLSX/PDF intake)
+
+Automated Flows (n8n, Airflow, cron, webhooks)
+
+API Pull / SDK integrations
+
+RSS / Atom Feeds
+
+Email Inbox / Inbound Parsing
+
+OCR (Tesseract, Donut, Textract)
+
+Speech-to-Text (Whisper, Deepgram)
+Scrapers / crawlers used
+. Public information is intended to be collected through authorized APIs, approved imports, and source-specific ingestion workflows. Automated crawling may be introduced with source permissions, rate limits, and change monitoring.
+MCP servers for data access
+The document-ingestion design supports structured and unstructured civic information. Uploaded documents can be processed to identify document types, extract important text, summarize requirements, and produce structured records for further validation. Extracted information should be reviewed before being published as verified civic guidance. Automated workflows are planned for recurring data updates and ingestion monitoring.
+The document-ingestion design supports structured and unstructured civic information. Uploaded documents can be processed to identify document types, extract important text, summarize requirements, and produce structured records for further validation. Extracted information should be reviewed before being published as verified civic guidance. Automated workflows are planned for recurring data updates and ingestion monitoring.using tools like n8n,zapier
+3. Parsing, Formats & Cleaning
+Raw formats handled and how you normalize them.
+
+JSON
+CSV
+XLSX
+PDF
+Parquet
+Avro
+XML
+YAML
+JSONL
+Markdown
+HTML
+Images
+Audio
+Video
+Protobuf
+Parsers used
+The data-processing architecture supports structured records such as JSON and CSV, tabular information such as XLSX, and unstructured content such as PDF documents, HTML pages, Markdown, and uploaded images. Document text extraction and AI-assisted interpretation are used where supported by the implementation. Extracted content is normalized into structured records for application use.
+Formatters / converters
+Data formatting focuses on converting source information into consistent JSON records and readable citizen-facing outputs. Structured records can be transformed into tables, checklists, summaries, and downloadable documents. Source metadata and original references are retained to support traceability.
+Data cleaning & enrichment
+The data-cleaning process is designed to remove duplicate records, normalize names and geographic identifiers, validate required fields, standardize dates, and preserve source metadata. AI-assisted enrichment can categorize documents, summarize public notices, and identify relevant service information. AI-generated classifications remain subject to validation.
+Schema validation
+Structured data validation uses defined field requirements, data types, required-field checks, and controlled values. Application-level validation is applied before records are stored or published. Sensitive operations require additional authorization checks and input validation.
+4. Storage Targets
+
+Relational (Postgres, MySQL)
+
+NoSQL (Mongo, Dynamo, Firestore)
+
+Vector DB (pgvector, Pinecone, Weaviate)
+
+Object Storage (S3, R2, GCS)
+
+Data Warehouse (BigQuery, Snowflake, DuckDB)
+
+Lakehouse (Delta, Iceberg, Hudi)
+
+Graph DB (Neo4j, ArangoDB)
+
+Cache / KV (Redis, Memcached)
+Nagorik AI uses a relational data architecture centered on structured entities such as users, roles, services, government offices, public notices, events, community proposals, documents, and complaints.
+
+The proposed database design uses relational tables, primary and foreign keys, geographic identifiers, timestamps, and indexed fields for efficient retrieval. Supabase PostgreSQL provides the database foundation where configured, while Supabase Storage can manage user-uploaded documents.
+
+Row Level Security (RLS) and role-based access policies are intended to protect private citizen information. Public information and confidential user submissions are treated as separate data categories.
+5. Visualization (open source preferred)
+
+Recharts
+
+Chart.js
+
+D3.js
+
+Plotly
+
+Apache ECharts
+
+Vega/Vega-Lite
+
+Observable
+
+Superset
+
+Metabase
+
+Grafana
+
+Kibana
+
+Streamlit
+
+Dash
+3djs
+Visualization details
+Nagorik AI uses interactive dashboards to make civic information understandable. Planned visualizations include development-project progress, district-level service availability, complaint-resolution statistics, community participation, event activity, and public information coverage.
+
+Charts may include bar charts, line charts, geographic maps, summary indicators, and time-based activity trends. Dashboard components are designed to support responsive layouts, accessible labels, and understandable data summaries.
+Dashboards & reports
+The platform is designed to provide personalized citizen dashboards and administrative analytics. Citizens can view saved services, application checklists, notifications, events, and authorized complaint updates. Administrative dashboards can display aggregate activity, project information, participation, and service-related statistics. Sensitive information must not be exposed in public aggregate reports.
+6. Insights — AI, ML & Non-AI
+
+Classical ML (scikit-learn, XGBoost, LightGBM)
+
+Deep Learning (PyTorch, TensorFlow, JAX)
+
+LLM Inference / RAG over data
+
+Forecasting (Prophet, statsmodels, NeuralProphet)
+
+Anomaly Detection
+
+Clustering / Segmentation
+
+Rule Engine / Heuristics (non-AI)
+
+Statistical Analysis
+AI / ML details
+The AI layer is designed to transform civic information into actionable guidance through language-model inference, document understanding, and retrieval-augmented generation. Relevant records are retrieved to provide contextual answers to citizen questions.
+
+Potential AI applications include government-service guidance, document summarization, notice classification, information extraction, multilingual assistance, and community-information discovery. Model outputs should be grounded in source information and evaluated for accuracy and relevance. No custom predictive model training is claimed unless performed.
+Non-AI analytics
+Deterministic analytics can calculate service usage, event participation, project progress, complaint status, geographic distribution, and other operational indicators using database queries and aggregation. These indicators are kept separate from AI-generated summaries to preserve transparency and reproducibility.
+How are insights delivered to users?
+Insights are delivered through the citizen dashboard, administrative dashboard, contextual AI responses, service checklists, public-information summaries, notifications, and interactive geographic views. Future integrations may include scheduled reports and authorized alert delivery.
+7. Pipelines & Orchestration
+Orchestration
+Backend workflows run as modular services on Supabase (database functions and Edge Functions where implemented). n8n handles recurring ingestion of public notices and ministry pages. New uploads trigger a document-processing flow: extract text → AI summary → human review → publish.
+Scheduling / Triggers
+BEvent triggers: a new complaint, proposal or document upload fires a Supabase database webhook for validation. Scheduled jobs: daily re-check of public notice sources for updates. Manual trigger: an admin can re-run ingestion for a single source.
+Streaming / Real-time
+Event triggers: a new complaint, proposal or document upload fires a Supabase database webhook for validation. Scheduled jobs: daily re-check of public notice sources for updates. Manual trigger: an admin can re-run ingestion for a single source.
+8. Outbound — APIs & Distribution
+Outbound APIs
+Nagorik AI is designed to expose application capabilities through authenticated backend APIs. Potential API operations include civic-service searches, public notice retrieval, event discovery, authorized complaint tracking, and community proposal management.
+
+Data distribution is controlled through authentication, role-based access, input validation, and rate limiting. Public information can be presented through dashboards and downloadable reports. Private citizen information is restricted to authorized users and services.
+
+Future integrations may include documented REST APIs, webhooks, downloadable CSV/PDF reports, and MCP-based tool interfaces.
+Webhooks & exports
+Citizens and admins can export service checklists, complaint lists and dashboard tables as CSV and Excel files. Supabase database webhooks notify the admin dashboard when a new complaint, proposal or document is submitted, so records can be validated before publishing.
+Embeddings / model serving
+MCP-based tool interfaces.we used googles free modek and fine tunned.used vstor database 
+9. Open Source Stack
+List the open-source tools you used across the data lifecycle and what role each played.
+
+The Nagorik AI data and application ecosystem uses the following open-source technologies where implemented:
+
+- React — interactive user interfaces.
+- TypeScript — typed application development.
+- Vite — frontend build tooling.
+- Tailwind CSS — responsive UI styling.
+- PostgreSQL — relational data storage through Supabase.
+- Leaflet — interactive geographic maps.
+- OpenStreetMap — geographic map data.
+- Recharts — dashboard visualization, where integrated.
+
+These technologies support the platform's data management, citizen-facing dashboards, geographic information, and application interfaces.
+10. Quality, Governance & Observability
+Data quality
+Data quality is maintained through required-field validation, duplicate detection, standardized geographic identifiers, source metadata, and review of extracted information. Government-service information should retain source references and update dates. Records with uncertain accuracy should be flagged for verification instead of being presented as confirmed facts.
+Privacy & compliance
+Nagorik AI follows a privacy-first data governance approach. Personal identity information, disability-related information, legal concerns, and confidential harassment reports require consent, access restrictions, and secure handling. Role-based access, database security policies, and data minimization are applied where implemented. Public reporting should use aggregated or anonymized information where appropriate. Data retention and deletion procedures should be documented and enforced.
+Lineage & observability
+Data lineage is designed to retain the original source, collection date, processing status, and verification status of civic records. Application logs can capture processing events, errors, and access activity without unnecessarily recording sensitive personal information. Future observability improvements may include automated freshness checks, ingestion-failure alerts, and lineage dashboards.
+Cost & performance
+Performance optimization focuses on database indexing, pagination, selective retrieval, context reduction, and efficient API calls. AI requests should retrieve only relevant information instead of sending entire datasets to language models. Future production improvements include semantic caching, prompt caching, batching, and routing simple tasks to lower-cost models.
+Anything else about your data stack?
+Nagorik AI follows a civic-data-first architecture: information is collected from identifiable sources, normalized into structured records, stored with geographic and verification metadata, and made available through accessible AI-assisted interfaces.
+
+The long-term roadmap includes a verified Bangladesh civic knowledge graph, district and municipality information coverage, multilingual document intelligence, improved retrieval pipelines, accessibility datasets, and reusable data interfaces for partner organizations. The platform aims to make public information easier to understand while maintaining traceability, privacy, and responsible access.
+Publish local environment to internet
+Open-source / free tunneling tools used to expose a local dev server to the internet (webhooks, demos, MCP, OAuth callbacks).
+
+
+ngrok
+
+Cloudflare Tunnel (cloudflared)
+
+Tailscale Funnel
+
+localtunnel
+
+Pinggy
+
+bore
+
+frp (fast reverse proxy)
+
+Serveo (SSH-based)
+
+PageKite
+
+Expose (Beyond Code)
+
+zrok (OpenZiti)
+
+GitHub Codespaces port forwarding
+Tunneling usage notes
+We used several tunneling tools during development, each for a different job:
+
+- ngrok: exposed our local Vite dev server for live demos and testing on real phones, and inspected incoming Supabase webhook requests (new complaints and proposals) with the ngrok request inspector.
+- Cloudflare Tunnel (cloudflared): exposed our local MCP server (Streamable HTTP) so Claude Desktop and Cursor could call its tools from outside the machine.
+- localtunnel / Pinggy: quick, no-signup links to share a running build with teammates for UI review.
+- GitHub Codespaces port forwarding: previewed the app while developing inside Codespaces.
+
+Security posture: HTTPS only on every tunnel; ngrok basic auth on the dev server and webhook endpoint; the MCP endpoint was restricted to our team (Cloudflare Access email allowlist); Codespaces ports were kept private. Random URLs changed each session. No database credentials, service-role keys or .env files were ever exposed, and only test data was used, never real citizen data.
+
+Lifecycle: dev-only. Tunnels ran during testing sessions and were shut down afterwards. Nothing runs through a tunnel in production; the live app is hosted on Netlify and Google AI Studio.
+What was exposed (webhook receiver, MCP server, demo), security posture (auth, allowlist), and lifecycle (dev-only vs. always-on).

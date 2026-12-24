@@ -1,0 +1,15 @@
+---
+description: Engineering and safety conventions for Nagorik AI / CivicSphere AI
+globs: ["src/**/*", "server.ts", "mcp/**/*", "scripts/**/*"]
+alwaysApply: true
+---
+
+# Nagorik AI / CivicSphere AI — Cursor Rules
+
+- **Language & Stack**: TypeScript across React 19, Vite, Tailwind CSS v4, Express (`server.ts`), MCP servers (`mcp/*.ts`), and ingestion/eval scripts (`scripts/*.ts`).
+- **Bilingual Citizen UX**: Keep citizen-facing civic guidance clear in both Bangla and English, preserving official `.gov.bd` URLs and verified Bangladesh helplines (`999`, `333`, `105`, `106`, `109`, `16430`).
+- **Server-Only AI Keys**: Never expose `GEMINI_API_KEY` or `SUPABASE_SERVICE_ROLE_KEY` in client code. All `@google/genai` calls live in `server.ts` using strict JSON `responseSchema` and `ThinkingLevel.LOW` for interactive speed.
+- **No Dummy AI Fallbacks**: Surface real upstream API errors (e.g., `429`, `403`, `503`) transparently rather than inventing placeholder civic answers.
+- **MCP Discipline**: Keep each Nagorik MCP server under `mcp/` focused on 5 well-typed tools; gate user-specific tools (`track_complaint_status`, `get_accessibility_preferences`) behind auth checks and require explicit consent on proposal tools.
+- **Accessibility First**: Preserve WCAG-friendly labels, Braille conversion, TTS/STT endpoints, and SignTalk BdSL camera framing headroom.
+- **Verification**: Before pushing, run `npm run lint`, `npm run build`, and `npm run eval`.

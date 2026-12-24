@@ -178,3 +178,29 @@ export async function syncMapReportToSupabase(report: MapProblemReport): Promise
     // Table optional; server JSON store persists all reports
   }
 }
+
+// Opt-in Supabase Realtime subscription for live map problem reports when configured
+export function subscribeToMapReports(
+  onChange: (payload: { eventType: string; record: Record<string, unknown> }) => void,
+): (() => void) | null {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const channel = client
+    .channel('map_problem_reports_realtime')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'map_problem_reports' },
+      (payload) => {
+        onChange({
+          eventType: payload.eventType,
+          record: ((payload.new || payload.old) as Record<string, unknown>) || {},
+        });
+      },
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+

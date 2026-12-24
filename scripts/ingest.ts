@@ -15,6 +15,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
+import { pathToFileURL } from 'node:url';
 import { GOVERNMENT_SERVICES, TRANSPARENCY_PROJECTS } from '../src/data/civicDataset.ts';
 
 dotenv.config();
@@ -246,7 +247,9 @@ async function runIngestion() {
   console.log(`[Nagorik Ingest] Completed ${allChunks.length} contextual embeddings.`);
 }
 
-runIngestion().catch((err) => {
-  console.error('[Nagorik Ingest] Error:', err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runIngestion().catch((err) => {
+    console.error('[Nagorik Ingest] Error:', err);
+    process.exit(1);
+  });
+}

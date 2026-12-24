@@ -1,0 +1,44 @@
+{
+  "mcpServers": {
+    "nagorik-civic-services-mcp": {
+      "command": "npx",
+      "args": ["tsx", "mcp/nagorik-civic-services-mcp.ts"],
+      "httpUrl": "http://127.0.0.1:3001/mcp/nagorik-civic-services-mcp"
+    },
+    "nagorik-transparency-mcp": {
+      "command": "npx",
+      "args": ["tsx", "mcp/nagorik-transparency-mcp.ts"],
+      "httpUrl": "http://127.0.0.1:3001/mcp/nagorik-transparency-mcp"
+    },
+    "nagorik-accessibility-mcp": {
+      "command": "npx",
+      "args": ["tsx", "mcp/nagorik-accessibility-mcp.ts"],
+      "httpUrl": "http://127.0.0.1:3001/mcp/nagorik-accessibility-mcp"
+    },
+    "nagorik-factcheck-mcp": {
+      "command": "npx",
+      "args": ["tsx", "mcp/nagorik-factcheck-mcp.ts"],
+      "httpUrl": "http://127.0.0.1:3001/mcp/nagorik-factcheck-mcp"
+    },
+    "nagorik-legal-aid-mcp": {
+      "command": "python3",
+      "args": ["mcp/nagorik_legal_aid_mcp.py"],
+      "httpUrl": "http://127.0.0.1:3002/mcp"
+    },
+    "github-reference": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "REPLACE_WITH_LOCAL_TOKEN"
+      }
+    },
+    "supabase-reference": {
+      "command": "npx",
+      "args": ["-y", "@supabase/mcp-server-supabase@latest", "--access-token", "REPLACE_WITH_LOCAL_TOKEN"]
+    },
+    "filesystem-reference": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
+    }
+  }
+}

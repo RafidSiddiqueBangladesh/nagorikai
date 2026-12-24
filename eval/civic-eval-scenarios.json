@@ -1,0 +1,73 @@
+{
+  "suite": "nagorik-ai-deterministic-civic-eval",
+  "version": "1.0.0",
+  "description": "Offline scenario-based verification checks for approved civic services, helplines, Braille conversion, BdSL sequence lookup, transparency trails, official-domain fact-checking, and Contextual RAG chunk headers.",
+  "scenarios": [
+    {
+      "id": "svc-nid-search",
+      "category": "civic-services",
+      "description": "NID new registration must return official portal services.nidw.gov.bd and helpline 105.",
+      "serviceId": "nid-new",
+      "expectedUrlSubstring": "nidw.gov.bd",
+      "expectedHelpline": "105"
+    },
+    {
+      "id": "svc-nid-correction",
+      "category": "civic-services",
+      "description": "NID correction service must include bilingual documents and rejection guidance.",
+      "serviceId": "nid-correction",
+      "expectedUrlSubstring": "nidw.gov.bd",
+      "expectedHelpline": "105"
+    },
+    {
+      "id": "accessibility-braille-en",
+      "category": "accessibility",
+      "description": "English civic text round-trips cleanly through Unicode Grade-1 Braille.",
+      "input": "hello"
+    },
+    {
+      "id": "accessibility-bdsl-lookup",
+      "category": "accessibility",
+      "description": "BdSL SignTalk lookup maps a common bilingual phrase to sign steps.",
+      "input": "ধন্যবাদ"
+    },
+    {
+      "id": "transparency-trail",
+      "category": "transparency",
+      "description": "Project tp-1 must expose a complete Follow-the-Money audit trail.",
+      "projectId": "tp-1"
+    },
+    {
+      "id": "factcheck-official-domain",
+      "category": "fact-check",
+      "description": "Official .gov.bd domain must be classified as allowlisted.",
+      "url": "https://nlaso.gov.bd",
+      "expectedOfficial": true
+    },
+    {
+      "id": "factcheck-unofficial-domain",
+      "category": "fact-check",
+      "description": "Random third-party blog domain must be flagged as requiring manual verification.",
+      "url": "https://example-rumor-blog.invalid/notice",
+      "expectedOfficial": false
+    },
+    {
+      "id": "rag-contextual-prefix",
+      "category": "rag",
+      "description": "Contextual RAG semantic chunker must prepend source title and section context before embedding.",
+      "expectedPrefix": "This chunk is from"
+    },
+    {
+      "id": "mcp-tool-count",
+      "category": "mcp",
+      "description": "Each TypeScript MCP server must expose 5 documented tools.",
+      "expectedToolsPerServer": 5
+    },
+    {
+      "id": "auth-gate-complaints",
+      "category": "security",
+      "description": "track_complaint_status must reject calls without a valid auth token.",
+      "expectedError": true
+    }
+  ]
+}
