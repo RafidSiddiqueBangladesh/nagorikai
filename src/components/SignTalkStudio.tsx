@@ -723,11 +723,12 @@ export function SignTalkStudio({ initialMode = 'general' }: { initialMode?: Call
                   <section
                     className={`${
                       stageLayout === 'model-only' ? 'flex-1' : 'xl:col-span-6'
-                    } flex flex-col bg-[#0b1222] rounded-xl overflow-hidden border border-slate-800 relative min-h-[420px]`}
+                    } flex flex-col bg-[#162133] rounded-xl overflow-hidden border border-slate-800 relative min-h-[460px]`}
                   >
-                    <div className="absolute top-3 left-3 right-3 z-10 pointer-events-none flex items-start justify-between gap-3">
-                      <div className="bg-slate-950/92 border border-slate-700/80 rounded-lg px-3.5 py-2.5 max-w-md pointer-events-auto">
-                        <div className="flex items-center gap-2 text-[11px] text-sky-300 font-medium">
+                    {/* Dedicated non-overlapping sign header strip (zero hand collision) */}
+                    <div className="shrink-0 z-10 bg-slate-950 border-b border-slate-800 px-3.5 py-2.5 flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-sky-300 font-medium">
                           <span>3D BdSL Human Interpreter</span>
                           <span aria-hidden="true">·</span>
                           <span className="tabular-nums">
@@ -738,53 +739,53 @@ export function SignTalkStudio({ initialMode = 'general' }: { initialMode?: Call
                         </div>
 
                         {currentStep ? (
-                          <div className="mt-1 space-y-1">
-                            <div className="flex items-baseline gap-2 flex-wrap">
-                              <span className="text-lg font-bengali font-bold text-white">
-                                {currentStep.sign.bangla}
-                              </span>
-                              <span className="text-xs font-medium text-slate-300">
-                                ({currentStep.sign.english})
-                              </span>
-                            </div>
-                            <p className="text-xs font-bengali text-slate-200 leading-relaxed">
-                              {currentStep.explanationBn}
-                            </p>
-                            <p className="text-[11px] text-slate-400">
-                              Shape #{currentStep.sign.rightHand.shapeId}: {currentShape?.banglaName} ·{' '}
-                              {currentStep.sign.category}
-                            </p>
+                          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="text-base font-bengali font-bold text-white">
+                              {currentStep.sign.bangla}
+                            </span>
+                            <span className="text-xs font-medium text-slate-300">
+                              ({currentStep.sign.english})
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              · Shape #{currentStep.sign.rightHand.shapeId}: {currentShape?.banglaName}
+                            </span>
                           </div>
                         ) : (
-                          <p className="text-xs text-slate-300 mt-1">
+                          <p className="text-xs text-slate-300 mt-0.5">
                             Type or speak Bangla/English below to see 3D BdSL signing.
                           </p>
                         )}
 
+                        {currentStep && (
+                          <p className="text-[11px] font-bengali text-slate-300 leading-snug mt-0.5 line-clamp-2">
+                            {currentStep.explanationBn}
+                          </p>
+                        )}
+
                         {(liveSpokenInterim || messages[0]) && (
-                          <div className="mt-2 pt-2 border-t border-slate-800/90">
+                          <p className="text-[11px] font-bengali text-slate-200 truncate mt-1">
                             {liveSpokenInterim ? (
-                              <p className="text-xs font-bengali text-amber-300">
+                              <span className="text-amber-300">
                                 Listening: <span className="font-semibold text-white">{liveSpokenInterim}</span>
-                              </p>
+                              </span>
                             ) : (
                               messages[0] && (
-                                <p className="text-xs font-bengali text-slate-200 truncate">
+                                <>
                                   <span className="text-sky-300 font-semibold">
                                     {messages[0].role === 'signer' ? 'Signed:' : 'Spoken:'}
                                   </span>{' '}
                                   {messages[0].banglaText}
-                                </p>
+                                </>
                               )
                             )}
-                          </div>
+                          </p>
                         )}
                       </div>
 
                       <button
                         type="button"
                         onClick={() => setStageLayout('camera-only')}
-                        className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-950/92 hover:bg-slate-800 text-slate-200 border border-slate-700/80 rounded-lg transition-colors whitespace-nowrap"
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 rounded-lg transition-colors whitespace-nowrap"
                       >
                         <Minimize2 className="w-3.5 h-3.5" /> Minimize
                       </button>

@@ -11,7 +11,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCivic } from '../../context/CivicContext';
 import type { SphereAiStructuredAnswer } from '../../types/civicsphere';
 
@@ -56,13 +56,35 @@ export function SphereAiPanel({
   const [activeQuestion, setActiveQuestion] = useState<string>(aiHistory[0]?.question || '');
   const [checklistProgress, setChecklistProgress] = useState<Record<number, boolean>>({});
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const askSphereAiRef = useRef<(customPrompt?: string, overrideLang?: 'en' | 'bn') => Promise<void>>(
+    async () => {},
+  );
 
   useEffect(() => {
     if (sphereInitialPrompt) {
       setQuery(sphereInitialPrompt);
     }
   }, [sphereInitialPrompt]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+    };
+  }, []);
 
   const askSphereAi = async (customPrompt?: string, overrideLang?: 'en' | 'bn') => {
     const q = (customPrompt ?? query).trim();
@@ -105,42 +127,200 @@ export function SphereAiPanel({
       setLoading(false);
     }
   };
+  askSphereAiRef.current = askSphereAi;
+
+  const stopVoiceListening = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+    setListening(false);
+  }, []);
+
+  const startRecorderFallback = useCallback(async () => {
+    setErrorMsg(null);
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setErrorMsg('Voice recording is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        mediaRecorderRef.current = null;
+        setListening(false);
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size < 200) {
+          setVoiceStatus(null);
+          return;
+        }
+        setTranscribing(true);
+        setVoiceStatus('Transcribing your voice prompt...');
+        try {
+          const audioBase64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          const res = await fetch('/api/transcribe-speech', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              audioBase64,
+              mimeType: blob.type || 'audio/webm',
+            }),
+          });
+          const data = (await res.json()) as { text?: string; error?: string };
+          if (!res.ok || !data.text) {
+            setErrorMsg(data.error || 'Could not transcribe voice audio.');
+            setVoiceStatus(null);
+            return;
+          }
+          const transcript = data.text.trim();
+          setQuery(transcript);
+          setVoiceStatus(null);
+          void askSphereAiRef.current(transcript);
+        } catch {
+          setErrorMsg('Voice transcription service unavailable.');
+          setVoiceStatus(null);
+        } finally {
+          setTranscribing(false);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setListening(true);
+      setVoiceStatus('Recording... click Stop when you finish speaking.');
+    } catch {
+      setErrorMsg('Microphone permission was denied or no microphone was found.');
+      setVoiceStatus(null);
+      setListening(false);
+    }
+  }, []);
 
   const handleVoiceQuestion = () => {
+    if (listening) {
+      stopVoiceListening();
+      return;
+    }
+
+    setErrorMsg(null);
+    setFeedbackMsg(null);
     const Win = window as unknown as {
       SpeechRecognition?: new () => {
         lang: string;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult: (e: {
+          resultIndex?: number;
+          results: ArrayLike<{ isFinal?: boolean; 0: { transcript: string } }>;
+        }) => void;
+        onerror: (ev: { error?: string }) => void;
         onend: () => void;
         start: () => void;
+        stop: () => void;
       };
       webkitSpeechRecognition?: new () => {
         lang: string;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult: (e: {
+          resultIndex?: number;
+          results: ArrayLike<{ isFinal?: boolean; 0: { transcript: string } }>;
+        }) => void;
+        onerror: (ev: { error?: string }) => void;
         onend: () => void;
         start: () => void;
+        stop: () => void;
       };
     };
     const SR = Win.SpeechRecognition || Win.webkitSpeechRecognition;
     if (!SR) {
-      setErrorMsg('Voice input requires Chrome/Edge Web Speech support.');
+      void startRecorderFallback();
       return;
     }
-    const rec = new SR();
-    rec.lang = language === 'bn' ? 'bn-BD' : 'en-US';
-    setListening(true);
-    rec.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript || '';
-      if (transcript) {
-        setQuery(transcript);
-        askSphereAi(transcript);
-      }
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    rec.start();
+
+    try {
+      const rec = new SR();
+      rec.lang = language === 'bn' ? 'bn-BD' : 'en-US';
+      rec.interimResults = true;
+      rec.continuous = false;
+      let latestFinal = '';
+      let latestInterim = '';
+      let fallingBack = false;
+
+      rec.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex || 0; i < event.results.length; i++) {
+          const item = event.results[i];
+          const text = item?.[0]?.transcript || '';
+          if (item?.isFinal) {
+            latestFinal += `${text} `;
+          } else {
+            interim += `${text} `;
+          }
+        }
+        latestInterim = interim.trim();
+        const combined = (latestFinal + latestInterim).trim();
+        if (combined) {
+          setQuery(combined);
+        }
+      };
+
+      rec.onerror = (ev) => {
+        recognitionRef.current = null;
+        if (ev.error === 'network' || ev.error === 'service-not-allowed' || ev.error === 'language-not-supported') {
+          fallingBack = true;
+          void startRecorderFallback();
+          return;
+        }
+        setListening(false);
+        setVoiceStatus(null);
+        if (ev.error !== 'aborted') {
+          setErrorMsg(
+            ev.error === 'no-speech'
+              ? 'No speech detected. Try again or speak closer to the mic.'
+              : `Voice input error: ${ev.error || 'unknown'}.`,
+          );
+        }
+      };
+
+      rec.onend = () => {
+        recognitionRef.current = null;
+        if (fallingBack) return;
+        setListening(false);
+        setVoiceStatus(null);
+        const finalText = (latestFinal.trim() || latestInterim).trim();
+        if (finalText) {
+          setQuery(finalText);
+          askSphereAi(finalText);
+        }
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
+      setListening(true);
+      setVoiceStatus(
+        language === 'bn'
+          ? 'শুনছি... বাংলায় প্রশ্ন বলুন (থামাতে Stop চাপুন)'
+          : 'Listening... speak your question in English or Bangla (click Stop to submit)',
+      );
+    } catch {
+      void startRecorderFallback();
+    }
   };
 
   const handleDownloadGuide = () => {
@@ -278,15 +458,16 @@ export function SphereAiPanel({
           <button
             type="button"
             onClick={handleVoiceQuestion}
-            aria-label="Ask by voice"
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-xl border transition-colors ${
+            disabled={transcribing}
+            aria-label={listening ? 'Stop voice recording' : 'Ask by voice'}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-xl border transition-colors whitespace-nowrap ${
               listening
                 ? 'bg-rose-600 text-white border-rose-600'
-                : 'bg-white/80 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-sky-500'
+                : 'bg-white/80 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-sky-500 disabled:opacity-60'
             }`}
           >
-            <Mic className="w-4 h-4" />
-            {listening ? 'Listening...' : 'Voice'}
+            {transcribing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mic className="w-4 h-4" />}
+            {transcribing ? 'Transcribing...' : listening ? 'Stop' : 'Voice'}
           </button>
           <button
             type="submit"
@@ -315,6 +496,12 @@ export function SphereAiPanel({
           </button>
         ))}
       </div>
+
+      {voiceStatus && (
+        <div className="mt-3 px-3.5 py-2 rounded-xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 text-xs text-sky-800 dark:text-sky-200">
+          {voiceStatus}
+        </div>
+      )}
 
       {errorMsg && (
         <div className="mt-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200">
